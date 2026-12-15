@@ -76,9 +76,43 @@ class ToolsetsServerTest {
     void coreToolListIsAFractionOfAll() {
         int allChars = all.request("tools/list", Map.of()).length();
         int coreChars = core.request("tools/list", Map.of()).length();
-        // The design note aims for 15%, but the 22 core tools' own schemas are ~27% of the full list and
-        // shortening descriptions is out of scope for toolsets. This guards against regressions.
-        assertTrue(coreChars <= allChars * 0.31, coreChars + " of " + allChars);
+        // Acceptance criterion: at most 15% of the all list. Met by the compact listing; adding a core tool
+        // or a long required parameter description to one can push it over.
+        assertTrue(coreChars <= allChars * 0.15, coreChars + " of " + allChars);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void listedToolsAreCompactButAcceptTheSameArguments() {
+        Map<String, Map<String, Object>> full = all.listTools().stream()
+                .collect(java.util.stream.Collectors.toMap(t -> (String) t.get("name"), t -> t));
+        for (Map<String, Object> tool : core.listTools()) {
+            String name = (String) tool.get("name");
+            assertFalse(tool.containsKey("annotations"), name);
+            assertFalse(tool.containsKey("title"), name);
+            Map<String, Object> schema = (Map<String, Object>) tool.get("inputSchema");
+            assertFalse(schema.containsKey("$schema"), name);
+            if (Toolsets.GATEWAY_TOOLS.contains(name)) {
+                continue;
+            }
+            Map<String, Object> fullSchema = (Map<String, Object>) full.get(name).get("inputSchema");
+            assertEquals(fullSchema.get("required"), schema.get("required"), name);
+            Map<String, Map<String, Object>> props = (Map<String, Map<String, Object>>) schema.get("properties");
+            Map<String, Map<String, Object>> fullProps = (Map<String, Map<String, Object>>) fullSchema.get("properties");
+            assertEquals(fullProps.keySet(), props.keySet(), name);
+            props.forEach((p, value) -> {
+                Map<String, Object> withoutDescription = new LinkedHashMap<>(value);
+                Map<String, Object> fullWithout = new LinkedHashMap<>(fullProps.get(p));
+                for (String annotationOnly : List.of("description", "format")) {
+                    withoutDescription.remove(annotationOnly);
+                    fullWithout.remove(annotationOnly);
+                }
+                assertEquals(fullWithout, withoutDescription, name + "." + p);
+            });
+            String description = (String) tool.get("description");
+            assertTrue(((String) full.get(name).get("description")).replaceAll("\\s+", " ")
+                    .startsWith(description.replace("...", "")), name);
+        }
     }
 
     @Test

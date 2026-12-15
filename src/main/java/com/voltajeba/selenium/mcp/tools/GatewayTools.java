@@ -40,7 +40,6 @@ import java.util.stream.Collectors;
 @Conditional(ToolsetsSelectedCondition.class)
 public class GatewayTools {
 
-    private static final int MAX_SUMMARY = 160;
     private static final int MAX_SUGGESTIONS = 3;
 
     private final ToolRegistry registry;
@@ -55,12 +54,11 @@ public class GatewayTools {
         this.jsonMapper = jsonMapper;
     }
 
-    @McpTool(description = "Find the tools that are not in your tool list. This server lists only some toolsets (see "
-            + "the server instructions); every other tool is still available through describeTool and callTool. "
-            + "Without a toolset: the toolset names, what each covers and how many tools it has. With a toolset: "
-            + "each of its tools with a one-line description. Use 'all' for every tool not in your tool list.")
+    @McpTool(description = "Find tools not in your tool list; this server lists only some toolsets. No toolset: the "
+            + "toolsets, what each covers and their tool counts. A toolset, or all: its tools, one line each. "
+            + "Then use describeTool and callTool.")
     public String listTools(
-            @McpToolParam(description = "Toolset to list, e.g. frames, alerts, network; or all. Omit for the toolset names.",
+            @McpToolParam(description = "Toolset, e.g. frames, alerts, network; or all. Omit for the toolsets.",
                     required = false) String toolset) {
         if (toolset == null || toolset.isBlank()) {
             return toolsetOverview();
@@ -94,12 +92,10 @@ public class GatewayTools {
         return sb.toString();
     }
 
-    @McpTool(description = "Get the full description and input JSON schema of any tool of this server, exactly as the "
-            + "tool list would show it. Call it before the first callTool of a tool that is not in your tool list. "
-            + "Several names may be given, separated by commas, to describe a whole task's tools in one call.")
+    @McpTool(description = "Full description and input schema of any tool: call it before first using a tool not in "
+            + "your tool list, or for the full text of a listed tool, whose descriptions are shortened.")
     public String describeTool(
-            @McpToolParam(description = "Tool name, e.g. switchToFrameByNameOrId, or several separated by commas.",
-                    required = true) String name) {
+            @McpToolParam(description = "Tool name, or several separated by commas.", required = true) String name) {
         List<String> names = Arrays.stream(name == null ? new String[0] : name.split(","))
                 .map(String::strip).filter(s -> !s.isEmpty()).distinct().toList();
         if (names.isEmpty()) {
@@ -121,15 +117,11 @@ public class GatewayTools {
         return tools.size() == 1 ? jsonMapper.writeValueAsString(tools.get(0)) : jsonMapper.writeValueAsString(tools);
     }
 
-    @McpTool(description = "Run any tool of this server by name, including those not in your tool list, with the same "
-            + "result as calling it directly: auto-waits, the wait report and errors are those of the named tool. "
-            + "The arguments are checked against that tool's input schema (see describeTool); on a mismatch the error "
-            + "includes the expected schema.")
+    @McpTool(description = "Run any tool by name, with the same result as a direct call, waits and wait report "
+            + "included. Arguments are checked against its schema; a mismatch returns the expected schema.")
     public CallToolResult callTool(
-            @McpToolParam(description = "Name of the tool to run, e.g. switchToFrameByNameOrId.", required = true)
-            String name,
-            @McpToolParam(description = "The tool's arguments, as an object matching its input schema, e.g. "
-                    + "{\"nameOrId\": \"editor\"}. Omit for a tool without arguments.", required = false)
+            @McpToolParam(description = "Tool to run.", required = true) String name,
+            @McpToolParam(description = "Its arguments as an object, e.g. {\"nameOrId\": \"editor\"}.", required = false)
             Map<String, Object> arguments,
             McpSyncServerExchange exchange) {
         String toolName = name == null ? "" : name.strip();
@@ -248,24 +240,8 @@ public class GatewayTools {
 
     /** The first sentence of a description, for one line of listTools. */
     static String summary(String description) {
-        if (description == null || description.isBlank()) {
-            return "";
-        }
-        String text = description.strip().replaceAll("\\s+", " ");
-        int end = -1;
-        for (int i = 0; i < text.length() - 1; i++) {
-            if (text.charAt(i) == '.' && text.charAt(i + 1) == ' ' && !endsWithAbbreviation(text, i)) {
-                end = i + 1;
-                break;
-            }
-        }
-        String sentence = end < 0 ? text : text.substring(0, end);
-        return sentence.length() <= MAX_SUMMARY ? sentence : sentence.substring(0, MAX_SUMMARY - 3).strip() + "...";
-    }
-
-    private static boolean endsWithAbbreviation(String text, int periodIndex) {
-        String before = text.substring(0, periodIndex + 1).toLowerCase(Locale.ROOT);
-        return before.endsWith("e.g.") || before.endsWith("i.e.") || before.endsWith("etc.") || before.endsWith("vs.");
+        String sentence = CompactToolListing.firstSentence(description, CompactToolListing.TOOL_DESCRIPTION);
+        return sentence == null ? "" : sentence;
     }
 
     private static String text(CallToolResult result) {

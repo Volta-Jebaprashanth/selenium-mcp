@@ -14,7 +14,8 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * Wraps the server's transport so that {@code tools/list} responses carry only the listed tools, while
+ * Wraps the server's transport so that {@code tools/list} responses carry only the listed tools, each in
+ * its {@link CompactToolListing compact form}, while
  * every tool stays registered with the MCP server and {@code tools/call} still dispatches from the full
  * registry. The SDK serves both methods from one tool list, so the filter sits where the response
  * leaves the server rather than in the registry. Installed only when {@code --toolsets} is not
@@ -62,7 +63,10 @@ class ToolListFilteringTransportProvider implements McpServerTransportProvider {
 
     JSONRPCMessage filter(JSONRPCMessage message) {
         if (message instanceof JSONRPCResponse response && response.result() instanceof ListToolsResult result) {
-            List<McpSchema.Tool> tools = result.tools().stream().filter(t -> listed.test(t.name())).toList();
+            List<McpSchema.Tool> tools = result.tools().stream()
+                    .filter(t -> listed.test(t.name()))
+                    .map(CompactToolListing::compact)
+                    .toList();
             return new JSONRPCResponse(response.jsonrpc(), response.id(),
                     new ListToolsResult(tools, result.nextCursor(), result.meta()), null);
         }

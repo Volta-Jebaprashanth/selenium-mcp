@@ -144,12 +144,12 @@ Every tool's schema costs the client tokens, and some clients (GitHub Copilot in
 "args": ["-y", "@voltajeba/selenium-mcp", "--toolsets", "core"]
 ```
 
-With `core`, the client sees 25 tools instead of 123, at about 30% of the full list's size: the 22 tools a locator-and-wait session uses on almost every step, plus the gateway:
+With `core`, the client sees 25 tools instead of 123, at under 15% of the full list's size (about 3.6K tokens instead of 24K): the 22 tools a locator-and-wait session uses on almost every step, plus the gateway:
 
 | Gateway tool | Does |
 | --- | --- |
 | `listTools(toolset?)` | Without a toolset: the toolsets, what each covers and their tool counts. With one: its tools, one line each (`all` lists every tool not in the tool list). |
-| `describeTool(name)` | A tool's full description and input schema, exactly as `tools/list` shows it. Takes several comma-separated names. |
+| `describeTool(name)` | A tool's full description and input schema, exactly as `tools/list` shows it with `all`. Takes several comma-separated names. |
 | `callTool(name, arguments)` | Runs the tool, with the same result as a direct call. Its auto-waits and wait report entries are the real tool's. Arguments are checked against the tool's schema, and a mismatch returns the expected schema. |
 
 A typical sequence is `listTools("frames")` → `describeTool("switchToFrameByNameOrId")` → `callTool("switchToFrameByNameOrId", {"nameOrId": "editor"})`. A client that calls a hidden tool by name directly also gets it.
@@ -174,7 +174,12 @@ A typical sequence is `listTools("frames")` → `describeTool("switchToFrameByNa
 - The `SELENIUM_MCP_TOOLSETS` environment variable sets the same thing when there is no argument.
 - The default is `all`: every tool is listed, there are no gateway tools, and the tool list is the same as before toolsets existed.
 - An unknown toolset name stops the server at startup, and the log lists the valid names.
-- When the list is not `all`, the server instructions gain one sentence naming the listed toolsets and pointing the agent to `listTools`.
+- When the list is not `all`, listed tools are sent in a compact form:
+  - Each tool keeps the first sentence of its description.
+  - Parameter descriptions are shortened.
+  - Annotations that only restate MCP defaults, titles equal to the name, `$schema` and integer `format`s are dropped.
+  - Parameter names, types, enums and required parameters are unchanged, and `describeTool` gives the full text.
+- When the list is not `all`, the server instructions also gain one sentence naming the listed toolsets and pointing the agent to `listTools` and `describeTool`.
 - Leave the server switched on rather than toggling it mid-chat. Changing the tool list invalidates the client's prompt cache.
 
 #### Tool groups: remove tools from the server

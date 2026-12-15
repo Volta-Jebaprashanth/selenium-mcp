@@ -96,7 +96,7 @@ public final class ToolsetSelection {
         return "Only the " + String.join(", ", enabled) + " toolset" + (enabled.size() == 1 ? " is" : "s are")
                 + " in the tool list; tools in the other toolsets (" + String.join(", ", hidden)
                 + ") are still available: find them with listTools, get a tool's schema with describeTool, and run "
-                + "it with callTool.";
+                + "it with callTool; listed tools have shortened descriptions, and describeTool gives any tool's full one.";
     }
 
     @Override
