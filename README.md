@@ -134,7 +134,52 @@ Download the jar (see [Get the jar](#get-the-jar) above), then point your MCP cl
 
 ### Loading fewer tools
 
-Every tool's schema costs the client tokens. Tool classes are grouped, and groups you don't need can be switched off with a launch argument. `BrowserTools` (lifecycle, navigation, click, sendKeys) is always on.
+Every tool's schema costs the client tokens, and some clients (GitHub Copilot in IntelliJ, for one) load every schema into every chat, even one that never opens a browser. There are two ways to cut that down.
+
+#### Toolsets: list fewer tools, keep all of them
+
+`--toolsets` chooses which tools `tools/list` returns. The other tools stay available in the same chat through three gateway tools, so the agent can still switch into a frame or answer an alert. The tool list is fixed at startup and never changes during a chat, so the client's prompt cache keeps working.
+
+```json
+"args": ["-y", "@voltajeba/selenium-mcp", "--toolsets", "core"]
+```
+
+With `core`, the client sees 25 tools instead of 123, at about 30% of the full list's size: the 22 tools a locator-and-wait session uses on almost every step, plus the gateway:
+
+| Gateway tool | Does |
+| --- | --- |
+| `listTools(toolset?)` | Without a toolset: the toolsets, what each covers and their tool counts. With one: its tools, one line each (`all` lists every tool not in the tool list). |
+| `describeTool(name)` | A tool's full description and input schema, exactly as `tools/list` shows it. Takes several comma-separated names. |
+| `callTool(name, arguments)` | Runs the tool, with the same result as a direct call. Its auto-waits and wait report entries are the real tool's. Arguments are checked against the tool's schema, and a mismatch returns the expected schema. |
+
+A typical sequence is `listTools("frames")` → `describeTool("switchToFrameByNameOrId")` → `callTool("switchToFrameByNameOrId", {"nameOrId": "editor"})`. A client that calls a hidden tool by name directly also gets it.
+
+| Toolset | Tools |
+| --- | --- |
+| `core` (22) | getStatus, openBrowser, launchDebugBrowser, connectToBrowser, closeBrowser, listSessions, switchSession, navigate, getCurrentUrl, click, sendKeys, pressKey, getText, elementExists, getPageElementsFiltered, waitForVisible, waitForInvisible, waitForClickable, takeScreenshot, setAutoWait, getWaitReport, getWaitCodeSnippets |
+| `navigation` (15) | back, forward, refresh, getTitle, openNewTab, closeCurrentWindow, getWindowHandle, getWindowHandles, switchToWindow, getWindowSize, setWindowSize, setWindowPosition, maximizeWindow, minimizeWindow, fullscreenWindow |
+| `inspect` (15) | getAttribute, getCssValue, getTagName, getElementLocation, getElementSize, getElementsText, countElements, isClickable, isDisplayed, isEnabled, isSelected, getPageElements, getPageSource, getPageScripts, getPageStyles |
+| `actions` (12) | doubleClick, rightClick, hover, clickAndHold, releaseClick, dragAndDrop, dragAndDropByOffset, scrollBy, scrollIntoView, scrollToBottom, scrollToTop, uploadFile |
+| `network` (12) | startNetworkCapture, stopNetworkCapture, getNetworkLog, clearNetworkLog, blockRequests, clearBlockedRequests, mockResponse, clearMockResponses, setNetworkConditions, getNetworkConditions, clearNetworkConditions, setBasicAuthCredentials |
+| `waits` (12) | waitForPresent, waitForAttributeToBe, waitForElementCount, waitForJsCondition, waitForNumberOfWindowsToBe, waitForPageLoad, waitForTextPresent, waitForTitleContains, waitForUrlContains, waitForNetworkIdle, getPendingRequestCount, getAutoWait |
+| `select` (6) | selectByIndex, selectByValue, selectByVisibleText, deselectAllOptions, isMultipleSelect, getSelectedOptionsText |
+| `scripts` (6) | executeScript, addInitScript, removeInitScript, startConsoleCapture, getConsoleLogs, clearConsoleLogs |
+| `http` (6) | httpGet, httpPost, httpPut, httpPatch, httpDelete, httpRequest |
+| `frames` (5) | switchToFrame, switchToFrameByIndex, switchToFrameByNameOrId, switchToParentFrame, switchToDefaultContent |
+| `alerts` (5) | acceptAlert, dismissAlert, getAlertText, isAlertPresent, sendKeysToAlert |
+| `cookies` (5) | addCookie, getCookie, getAllCookies, deleteCookie, deleteAllCookies |
+| `output` (2) | printToPdf, takeElementScreenshot |
+
+- Give several toolsets comma-separated, e.g. `--toolsets core,frames,alerts`; `--toolsets=core` works too.
+- The `SELENIUM_MCP_TOOLSETS` environment variable sets the same thing when there is no argument.
+- The default is `all`: every tool is listed, there are no gateway tools, and the tool list is the same as before toolsets existed.
+- An unknown toolset name stops the server at startup, and the log lists the valid names.
+- When the list is not `all`, the server instructions gain one sentence naming the listed toolsets and pointing the agent to `listTools`.
+- Leave the server switched on rather than toggling it mid-chat. Changing the tool list invalidates the client's prompt cache.
+
+#### Tool groups: remove tools from the server
+
+Tool classes are grouped, and groups you don't need can be switched off with a launch argument. Unlike toolsets, a group that is switched off is gone from the server: `callTool` can't reach it either. `BrowserTools` (lifecycle, navigation, click, sendKeys) is always on.
 
 Groups: `actions`, `alerts`, `api`, `cookies`, `elements`, `files`, `frames`, `network`, `page-source`, `screenshots`, `script`, `select`, `system`, `wait`, `window`.
 
