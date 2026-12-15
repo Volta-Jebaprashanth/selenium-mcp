@@ -19,7 +19,7 @@ Every test automation engineer who's tried pairing an AI coding assistant with a
 
 [Playwright MCP](https://github.com/microsoft/playwright-mcp) solved this on the Node/Playwright side with structured accessibility-tree snapshots instead of raw DOM dumps. **`selenium-mcp` brings that same capability to the Java/Selenium/REST Assured test automation ecosystem — as far as we're aware, it's the only Selenium-based MCP server that does, and the only one built specifically for test automation engineers rather than general browser-automation agents.**
 
-`PageSourceTools` gives an agent focused, JSON-shaped views of the page instead of raw markup — scripts only, styles only, a compact element tree — and, most powerfully, `getPageElementsFiltered`: it finds *every* element matching a locator in one call and hands back the exact ancestor chain and sibling position (`div.container > form#login > input:nth-of-type(2)`) needed to write a locator that's unique on the first try, no more trial-and-error against the live page. See [Page inspection](#page-inspection-pagesourcetools--the-flagship-feature) below.
+`PageSourceTools` gives an agent focused, JSON-shaped views of the page instead of raw markup — scripts only, styles only, and, most powerfully, `getPageElements`: given a locator it finds *every* matching element in one call and hands back the exact ancestor chain and sibling position (`div.container > form#login > input:nth-of-type(2)`) needed to write a locator that's unique on the first try, no more trial-and-error against the live page. See [Page inspection](#page-inspection-pagesourcetools--the-flagship-feature) below.
 
 | | selenium-mcp | Other Selenium MCP servers | Playwright MCP |
 |---|---|---|---|
@@ -144,7 +144,7 @@ Every tool's schema costs the client tokens, and some clients (GitHub Copilot in
 "args": ["-y", "@voltajeba/selenium-mcp", "--toolsets", "core"]
 ```
 
-With `core`, the client sees 25 tools instead of 123, at under 15% of the full list's size (about 3.6K tokens instead of 24K): the 22 tools a locator-and-wait session uses on almost every step, plus the gateway:
+With `core`, the client sees 25 tools instead of 122, at under 15% of the full list's size (about 3.6K tokens instead of 24K): the 22 tools a locator-and-wait session uses on almost every step, plus the gateway:
 
 | Gateway tool | Does |
 | --- | --- |
@@ -156,9 +156,9 @@ A typical sequence is `listTools("frames")` → `describeTool("switchToFrameByNa
 
 | Toolset | Tools |
 | --- | --- |
-| `core` (22) | getStatus, openBrowser, launchDebugBrowser, connectToBrowser, closeBrowser, listSessions, switchSession, navigate, getCurrentUrl, click, sendKeys, pressKey, getText, elementExists, getPageElementsFiltered, waitForVisible, waitForInvisible, waitForClickable, takeScreenshot, setAutoWait, getWaitReport, getWaitCodeSnippets |
+| `core` (22) | getStatus, openBrowser, launchDebugBrowser, connectToBrowser, closeBrowser, listSessions, switchSession, navigate, getCurrentUrl, click, sendKeys, pressKey, getText, elementExists, getPageElements, waitForVisible, waitForInvisible, waitForClickable, takeScreenshot, setAutoWait, getWaitReport, getWaitCodeSnippets |
 | `navigation` (15) | back, forward, refresh, getTitle, openNewTab, closeCurrentWindow, getWindowHandle, getWindowHandles, switchToWindow, getWindowSize, setWindowSize, setWindowPosition, maximizeWindow, minimizeWindow, fullscreenWindow |
-| `inspect` (15) | getAttribute, getCssValue, getTagName, getElementLocation, getElementSize, getElementsText, countElements, isClickable, isDisplayed, isEnabled, isSelected, getPageElements, getPageSource, getPageScripts, getPageStyles |
+| `inspect` (14) | getAttribute, getCssValue, getTagName, getElementLocation, getElementSize, getElementsText, countElements, isClickable, isDisplayed, isEnabled, isSelected, getPageSource, getPageScripts, getPageStyles |
 | `actions` (12) | doubleClick, rightClick, hover, clickAndHold, releaseClick, dragAndDrop, dragAndDropByOffset, scrollBy, scrollIntoView, scrollToBottom, scrollToTop, uploadFile |
 | `network` (12) | startNetworkCapture, stopNetworkCapture, getNetworkLog, clearNetworkLog, blockRequests, clearBlockedRequests, mockResponse, clearMockResponses, setNetworkConditions, getNetworkConditions, clearNetworkConditions, setBasicAuthCredentials |
 | `waits` (12) | waitForPresent, waitForAttributeToBe, waitForElementCount, waitForJsCondition, waitForNumberOfWindowsToBe, waitForPageLoad, waitForTextPresent, waitForTitleContains, waitForUrlContains, waitForNetworkIdle, getPendingRequestCount, getAutoWait |
@@ -192,7 +192,7 @@ Groups: `actions`, `alerts`, `api`, `cookies`, `elements`, `files`, `frames`, `n
 "args": ["-jar", "/absolute/path/to/selenium-mcp.jar", "--selenium.mcp.exclude-tool-groups=api,network,cookies,alerts,select,files"]
 ```
 
-Or allow-list instead: `--selenium.mcp.tool-groups=elements,page-source,wait,script,screenshots`. The exclude example above takes the server from 123 tools to 82.
+Or allow-list instead: `--selenium.mcp.tool-groups=elements,page-source,wait,script,screenshots`. The exclude example above takes the server from 122 tools to 81.
 
 ### Running several browsers
 
@@ -233,7 +233,7 @@ The server's instructions, sent to the client on connect, tell the agent about t
 
 ## Available tools
 
-For the full searchable tool surface (123 tools across 16 categories) with parameters and examples, see the [MCP Tools Reference](https://selenium-mcp.voltajeba.com/docs/tools) on the docs site. Summary by category below.
+For the full searchable tool surface (122 tools across 16 categories) with parameters and examples, see the [MCP Tools Reference](https://selenium-mcp.voltajeba.com/docs/tools) on the docs site. Summary by category below.
 
 Locator strategies accepted throughout: `id`, `name`, `css`/`cssSelector`, `xpath`, `className`/`class`, `linkText`, `partialLinkText`, `tagName`/`tag`, `text`, `partialText`.
 
@@ -271,14 +271,15 @@ Token-efficient, JSON-shaped alternatives to the raw HTML from `getPageSource` �
 |---|---|
 | `getPageScripts` | Every `<script>` on the page as a JSON array, saved to a file — `src` for external scripts, `content` for inline ones (truncated over 10,000 characters). No markup, no styles, no noise. |
 | `getPageStyles` | Every stylesheet as a JSON array, saved to a file — `href` for external `<link rel="stylesheet">`s, `content` for inline `<style>` tags (same truncation). |
-| `getPageElements` | The entire page as a JSON tree rooted at `<body>`, saved to a file — tag, notable attributes, each element's own text, and children — with `<script>`/`<style>`/comments stripped out entirely. Far easier to search than raw HTML. Depth-capped via `maxDepth` (default 20). |
-| `getPageElementsFiltered` | **The one to reach for once you know what you're looking for.** Finds *every* element matching a locator (not just the first) and returns each as JSON, with three optional context toggles: `includeAncestors` — the parent chain up to `<html>`, with `siblingIndex`/`siblingCount` on every node so you can build a locator that's actually unique (e.g. `div.container > form#login > input:nth-of-type(2)`) instead of hitting "multiple elements found"; `includeSiblings` — the other children of the same parent, e.g. a `<label>` right next to an `<input>`; `includeDescendants` — expand a match's own children, for when the locator targets a container rather than a leaf. Results are capped (`limit`, default 50) and the response always reports `totalMatches`/`returnedMatches`/`truncated`. |
+| `getPageElements` | **The tool for finding locators.** Given a locator, finds *every* matching element (not just the first) and returns each as JSON — tag, notable attributes and its own text, with `<script>`/`<style>`/comments left out. With no locator, returns the whole page as a tree from `<body>` instead (depth-capped via `maxDepth`, default 20). Three optional context toggles for matches: `includeAncestors` — the parent chain up to `<html>`, with `siblingIndex`/`siblingCount` on every node so you can build a locator that's actually unique (e.g. `div.container > form#login > input:nth-of-type(2)`) instead of hitting "multiple elements found"; `includeSiblings` — the other children of the same parent, e.g. a `<label>` right next to an `<input>`; `includeDescendants` — expand a match's own children, for when the locator targets a container rather than a leaf. Results are capped (`limit`, default 50) and the response always reports `totalMatches`/`returnedMatches`/`truncated`. |
 
 Example: `locatorType=xpath`, `locatorValue=//input`, `includeAncestors=true` returns one entry per `<input>` on the page, each annotated with exactly the ancestor path and sibling position needed to disambiguate it from every other `<input>`.
 
 #### Whole-page results go to a file
 
-`getPageSource`, `getPageElements`, `getPageScripts` and `getPageStyles` save their result to a file and return only its path, size and the page it came from. A whole page can run to hundreds of kilobytes, and anything a tool returns stays in the chat and is sent again on every later turn; an agent with file tools (Claude Code, Copilot agent mode and so on) searches the file for the part it needs instead. `getPageElementsFiltered` answers directly, since the locator already narrows it, up to 20,000 characters (about 5,000 tokens; change with `--selenium.mcp.inline-limit=<n>`). A larger result, say `//div` with descendants, goes to a file too, and the reply gives its path, `totalMatches`/`returnedMatches`/`truncated`, and how to narrow the query.
+`getPageSource`, `getPageScripts` and `getPageStyles` save their result to a file and return only its path, size and the page it came from. A whole page can run to hundreds of kilobytes, and anything a tool returns stays in the chat and is sent again on every later turn; an agent with file tools (Claude Code, Copilot agent mode and so on) searches the file for the part it needs instead.
+
+`getPageElements` answers directly up to 20,000 characters (about 5,000 tokens; change with `--selenium.mcp.inline-limit=<n>`), which a locator usually keeps it under. A larger result — the whole page of most real apps, or `//div` with descendants — goes to a file too, and the reply gives its path, `totalMatches`/`returnedMatches`/`truncated`, and how to narrow the query.
 
 - Files go to `.selenium-mcp/` in the server's working directory (usually the project the MCP client opened), which gets a `.gitignore` ignoring everything in it. If that folder can't be created, they go to `selenium-mcp/` in the temp directory. Choose the folder with `--selenium.mcp.output-dir=<path>`.
 - JSON is pretty-printed and HTML gets one tag per line, so a search hit is one element rather than the whole page.

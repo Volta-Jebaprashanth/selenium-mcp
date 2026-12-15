@@ -20,7 +20,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 /**
- * Where the whole-page tools ({@code getPageSource}, {@code getPageElements}, {@code getPageScripts},
+ * Where the whole-page tools ({@code getPageSource}, {@code getPageScripts},
  * {@code getPageStyles}) put their results: a file under {@code --selenium.mcp.output-dir} (default
  * {@code .selenium-mcp} in the working directory, with a {@code .gitignore} that ignores everything in it),
  * and only its path and size in the tool result. A whole page can be hundreds of kilobytes, and a tool
@@ -31,7 +31,7 @@ import java.util.Locale;
  * between adjacent tags. {@code --selenium.mcp.page-output=inline} returns the results in the tool result
  * as before, for clients that cannot read files on this machine.
  * <p>
- * {@code getPageElementsFiltered} is usually small, since the agent has already narrowed it with a locator;
+ * {@code getPageElements} is usually small, since the agent has already narrowed it with a locator;
  * it goes to a file only above {@code --selenium.mcp.inline-limit} characters ({@link #deliverIfLarge}).
  */
 @Component
@@ -108,7 +108,7 @@ public class PageSnapshotFiles {
     public String save(Kind kind, String content, String page) throws IOException {
         return kind.label + " saved to " + write(kind, content, page) + SEARCH_HINT
                 + " It is a snapshot of the page now: after the page changes, query the live page again, e.g. with "
-                + "getPageElementsFiltered, which also returns small results directly.";
+                + "getPageElements with a locator, which returns small results directly.";
     }
 
     /**

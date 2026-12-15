@@ -238,15 +238,15 @@ public class Tools {
         return requirePageSourceInspector().getElements(maxDepth);
     }
 
-    public String getPageElementsFiltered(By locator, boolean includeAncestors, boolean includeDescendants,
-                                           boolean includeSiblings, int maxDepth, int limit) {
-        return requirePageSourceInspector().getFilteredElements(
+    public String getPageElements(By locator, boolean includeAncestors, boolean includeDescendants,
+                                  boolean includeSiblings, int maxDepth, int limit) {
+        return requirePageSourceInspector().getElements(
                 locator, includeAncestors, includeDescendants, includeSiblings, maxDepth, limit);
     }
 
-    public String getPageElementsFiltered(String locatorType, String locatorValue, boolean includeAncestors,
-                                           boolean includeDescendants, boolean includeSiblings, int maxDepth, int limit) {
-        return requirePageSourceInspector().getFilteredElements(
+    public String getPageElements(String locatorType, String locatorValue, boolean includeAncestors,
+                                  boolean includeDescendants, boolean includeSiblings, int maxDepth, int limit) {
+        return requirePageSourceInspector().getElements(
                 locatorType, locatorValue, includeAncestors, includeDescendants, includeSiblings, maxDepth, limit);
     }
 

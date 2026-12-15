@@ -80,57 +80,9 @@ public class PageSourceInspector {
             """;
 
     private static final String ELEMENTS_JS = ADD_STATE_FN + """
-            var maxDepth = arguments[0] || 20;
-            var SKIP_TAGS = {SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1};
-            var NOTABLE_ATTRS = ['id', 'class', 'name', 'type', 'href', 'src', 'value', 'placeholder',
-                'role', 'alt', 'title', 'for', 'target', 'data-testid', 'aria-label', 'aria-hidden',
-                'disabled', 'checked', 'selected', 'readonly'];
-
-            function truncate(s, n) {
-                if (!s) return '';
-                s = s.replace(/\\s+/g, ' ').trim();
-                return s.length > n ? s.slice(0, n) + '...' : s;
-            }
-
-            function directText(el) {
-                var text = '';
-                for (var i = 0; i < el.childNodes.length; i++) {
-                    var child = el.childNodes[i];
-                    if (child.nodeType === 3) text += child.textContent;
-                }
-                return truncate(text, 120);
-            }
-
-            function serialize(el, depth) {
-                if (!el || !el.tagName || SKIP_TAGS[el.tagName]) return null;
-                var node = {tag: el.tagName.toLowerCase()};
-                for (var i = 0; i < NOTABLE_ATTRS.length; i++) {
-                    var attr = NOTABLE_ATTRS[i];
-                    var v = el.getAttribute(attr);
-                    if (v !== null && v !== '') node[attr] = v;
-                }
-                var text = directText(el);
-                if (text) node.text = text;
-                if (isInteractive(el)) addState(node, el);
-                var childEls = el.children;
-                if (depth >= maxDepth) {
-                    if (childEls.length) node.childrenTruncated = childEls.length;
-                    return node;
-                }
-                var children = [];
-                for (var i = 0; i < childEls.length; i++) {
-                    var s = serialize(childEls[i], depth + 1);
-                    if (s) children.push(s);
-                }
-                if (children.length) node.children = children;
-                return node;
-            }
-
-            return JSON.stringify(serialize(document.body, 0));
-            """;
-
-    private static final String FILTERED_ELEMENTS_JS = ADD_STATE_FN + """
-            var matches = arguments[0];
+            // No matches given: the whole page, as one entry for <body> with its descendants.
+            var wholePage = arguments[0] === null;
+            var matches = wholePage ? [document.body] : arguments[0];
             var includeAncestors = arguments[1];
             var includeDescendants = arguments[2];
             var includeSiblings = arguments[3];
@@ -230,7 +182,12 @@ public class PageSourceInspector {
             for (var i = 0; i < matches.length; i++) {
                 var el = matches[i];
                 var entry = describe(el);
-                addState(entry, el);
+                if (wholePage) {
+                    delete entry.siblingIndex;
+                    delete entry.siblingCount;
+                } else {
+                    addState(entry, el);
+                }
                 if (includeAncestors) entry.ancestors = buildAncestors(el);
                 if (includeSiblings) entry.siblings = buildSiblings(el);
                 if (includeDescendants) {
@@ -268,23 +225,32 @@ public class PageSourceInspector {
         return (String) js().executeScript(STYLES_JS);
     }
 
+    /** The whole page: one entry for {@code <body>} with its descendants, down to {@code maxDepth}. */
     public String getElements(int maxDepth) {
-        return (String) js().executeScript(ELEMENTS_JS, maxDepth);
+        return (String) js().executeScript(ELEMENTS_JS, null, false, true, false, maxDepth, 1, false);
     }
 
-    public String getFilteredElements(By locator, boolean includeAncestors, boolean includeDescendants,
-                                       boolean includeSiblings, int maxDepth, int limit) {
+    /**
+     * Every element matching {@code locator}, up to {@code limit}, with the context asked for. A null
+     * locator means the whole page, as {@link #getElements(int)}.
+     */
+    public String getElements(By locator, boolean includeAncestors, boolean includeDescendants,
+                              boolean includeSiblings, int maxDepth, int limit) {
+        if (locator == null) {
+            return getElements(maxDepth);
+        }
         List<WebElement> matches = driver.findElements(locator);
         int total = matches.size();
         boolean truncated = total > limit;
         List<WebElement> limited = truncated ? matches.subList(0, limit) : matches;
-        return (String) js().executeScript(FILTERED_ELEMENTS_JS,
+        return (String) js().executeScript(ELEMENTS_JS,
                 limited, includeAncestors, includeDescendants, includeSiblings, maxDepth, total, truncated);
     }
 
-    public String getFilteredElements(String locatorType, String locatorValue, boolean includeAncestors,
-                                       boolean includeDescendants, boolean includeSiblings, int maxDepth, int limit) {
-        return getFilteredElements(locators.toBy(locatorType, locatorValue),
+    /** As {@link #getElements(By, boolean, boolean, boolean, int, int)}; a null locator type means the whole page. */
+    public String getElements(String locatorType, String locatorValue, boolean includeAncestors,
+                              boolean includeDescendants, boolean includeSiblings, int maxDepth, int limit) {
+        return getElements(locatorType == null ? null : locators.toBy(locatorType, locatorValue),
                 includeAncestors, includeDescendants, includeSiblings, maxDepth, limit);
     }
 

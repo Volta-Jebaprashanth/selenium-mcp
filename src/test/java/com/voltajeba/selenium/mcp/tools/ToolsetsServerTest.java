@@ -55,7 +55,7 @@ class ToolsetsServerTest {
     @Test
     void defaultListsEveryToolWithoutGatewayOrFilter() {
         List<String> names = names(all.listTools());
-        assertEquals(123, names.size());
+        assertEquals(122, names.size());
         Toolsets.GATEWAY_TOOLS.forEach(g -> assertFalse(names.contains(g), g));
         assertInstanceOf(McpTestServer.TestTransportProvider.class, all.transportBean(), "default must not wrap the transport");
         assertTrue(all.context().getBeansOfType(GatewayTools.class).isEmpty());
@@ -159,7 +159,7 @@ class ToolsetsServerTest {
             assertFalse(McpTestServer.text(result).contains("input validation failed"), name + ": " + direct);
             walked++;
         }
-        assertEquals(123 - OPENS_A_BROWSER.size(), walked);
+        assertEquals(122 - OPENS_A_BROWSER.size(), walked);
     }
 
     @Test
@@ -204,7 +204,7 @@ class ToolsetsServerTest {
 
         String hidden = McpTestServer.text(core.requestMap("tools/call",
                 Map.of("name", "listTools", "arguments", Map.of("toolset", "all"))));
-        assertEquals(101, hidden.lines().filter(l -> l.startsWith("- ")).count(), hidden);
+        assertEquals(100, hidden.lines().filter(l -> l.startsWith("- ")).count(), hidden);
         assertFalse(hidden.contains("- click "), hidden);
     }
 

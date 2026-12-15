@@ -30,7 +30,7 @@ public final class Toolsets {
         add(CORE, "open, attach to and close browsers, navigate, find locators, click/type, wait, and the wait report",
                 "getStatus", "openBrowser", "launchDebugBrowser", "connectToBrowser", "closeBrowser", "listSessions",
                 "switchSession", "navigate", "getCurrentUrl", "click", "sendKeys", "pressKey", "getText",
-                "elementExists", "getPageElementsFiltered", "waitForVisible", "waitForInvisible", "waitForClickable",
+                "elementExists", "getPageElements", "waitForVisible", "waitForInvisible", "waitForClickable",
                 "takeScreenshot", "setAutoWait", "getWaitReport", "getWaitCodeSnippets");
         add("navigation", "history, page title, tabs/windows and window size/position",
                 "back", "forward", "refresh", "getTitle", "openNewTab", "closeCurrentWindow", "getWindowHandle",
@@ -38,7 +38,7 @@ public final class Toolsets {
                 "maximizeWindow", "minimizeWindow", "fullscreenWindow");
         add("inspect", "element attributes, CSS, geometry and state; the full element tree, page source, scripts and styles",
                 "getAttribute", "getCssValue", "getTagName", "getElementLocation", "getElementSize", "getElementsText",
-                "countElements", "isClickable", "isDisplayed", "isEnabled", "isSelected", "getPageElements",
+                "countElements", "isClickable", "isDisplayed", "isEnabled", "isSelected",
                 "getPageSource", "getPageScripts", "getPageStyles");
         add("actions", "double/right click, hover, click-and-hold, drag and drop, scrolling and file upload",
                 "doubleClick", "rightClick", "hover", "clickAndHold", "releaseClick", "dragAndDrop",

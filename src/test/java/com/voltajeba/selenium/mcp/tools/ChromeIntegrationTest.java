@@ -213,29 +213,44 @@ class ChromeIntegrationTest {
         ObjectMapper json = new ObjectMapper();
         assertTrue(tools.getPageElements(20).contains("\"first\""));
 
-        JsonNode filtered = json.readTree(tools.getPageElementsFiltered("css", ".b", true, false, false, 20, 2));
+        JsonNode filtered = json.readTree(tools.getPageElements("css", ".b", true, false, false, 20, 2));
         assertEquals(3, filtered.get("totalMatches").asInt());
         assertEquals(2, filtered.get("returnedMatches").asInt());
         assertTrue(filtered.get("truncated").asBoolean());
     }
 
-    /** The whole-page tools put the page in a file and return only where it is. */
+    /** Page source, scripts and styles go to a file, and the tool result says only where it is. */
     @Test
-    void wholePageToolsSaveToAFile(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    void wholePageToolsSaveToAFile(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
         PageSnapshotFiles files = new PageSnapshotFiles("file", dir.toString());
         PageSourceTools pageTools = new PageSourceTools(sessions, files);
-        List<String> results = List.of(
-                new BrowserTools(sessions, files).getPageSource(),
-                pageTools.getPageElements(null),
-                pageTools.getPageScripts(),
-                pageTools.getPageStyles());
-        for (String result : results) {
+        for (String result : List.of(new BrowserTools(sessions, files).getPageSource(), pageTools.getPageScripts(),
+                pageTools.getPageStyles())) {
             assertTrue(result.contains(" saved to " + dir) && result.contains("\"it\" (" + baseUrl + "/)"), result);
             assertFalse(result.contains("\"first\""), "page content leaked into the result: " + result);
         }
-        String elements = results.get(1);
+    }
+
+    /** One tool for both: no locator is the whole page, and only a result over the limit goes to a file. */
+    @Test
+    void pageElementsWithoutALocatorIsTheWholePage(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        PageSourceTools direct = new PageSourceTools(sessions, new PageSnapshotFiles("file", dir.toString()));
+        JsonNode page = new ObjectMapper().readTree(direct.getPageElements(null, null, null, null, null, null, null));
+        JsonNode body = page.get("matches").get(0);
+        assertEquals("body", body.get("tag").asText());
+        assertFalse(body.has("siblingIndex") || body.has("clickable"), body.toString());
+        assertTrue(body.get("descendants").toString().contains("\"first\""), body.toString());
+
+        assertEquals("Give both locatorType and locatorValue, or neither for the whole page.",
+                direct.getPageElements("css", null, null, null, null, null, null));
+
+        PageSourceTools spilling = new PageSourceTools(sessions, new PageSnapshotFiles("file", dir.toString(), 100));
+        String saved = spilling.getPageElements(null, null, null, null, null, null, null);
+        assertTrue(saved.startsWith("Page elements: ") && saved.contains("Saved to " + dir), saved);
+        assertFalse(saved.contains("\"first\""), saved);
         java.nio.file.Path file = java.nio.file.Path.of(
-                elements.substring(elements.indexOf(dir.toString()), elements.indexOf(".json") + 5));
+                saved.substring(saved.indexOf(dir.toString()), saved.indexOf(".json") + 5));
         assertTrue(java.nio.file.Files.readAllLines(file).stream().anyMatch(l -> l.strip().equals("\"id\" : \"first\",")));
     }
 
@@ -263,7 +278,7 @@ class ChromeIntegrationTest {
         assertEquals("false: covered by div#overlay.loading.backdrop", tools.checkClickable(under).describe());
         String waited = new WaitTools(sessions).waitForClickable("id", "under", 1, null, null);
         assertTrue(waited.contains("covered by div#overlay"), waited);
-        JsonNode match = new ObjectMapper().readTree(tools.getPageElementsFiltered(under, false, false, false, 20, 5))
+        JsonNode match = new ObjectMapper().readTree(tools.getPageElements(under, false, false, false, 20, 5))
                 .get("matches").get(0);
         assertTrue(match.get("visible").asBoolean());
         assertTrue(match.get("enabled").asBoolean());

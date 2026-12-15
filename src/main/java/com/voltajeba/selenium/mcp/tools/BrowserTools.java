@@ -386,7 +386,7 @@ public class BrowserTools {
 
     @McpTool(description = "Save the full HTML source of the current page to a file - often hundreds of kilobytes, "
             + "scripts and inline SVGs included." + PageSourceTools.SAVED_TO_FILE + " To find an element's locator, "
-            + "getPageElementsFiltered is usually all you need.")
+            + "getPageElements with a locator is usually all you need.")
     public String getPageSource() {
         synchronized (sessions) {
             Tools tools = sessions.active();
