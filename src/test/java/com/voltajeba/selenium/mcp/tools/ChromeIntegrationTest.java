@@ -219,6 +219,26 @@ class ChromeIntegrationTest {
         assertTrue(filtered.get("truncated").asBoolean());
     }
 
+    /** The whole-page tools put the page in a file and return only where it is. */
+    @Test
+    void wholePageToolsSaveToAFile(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        PageSnapshotFiles files = new PageSnapshotFiles("file", dir.toString());
+        PageSourceTools pageTools = new PageSourceTools(sessions, files);
+        List<String> results = List.of(
+                new BrowserTools(sessions, files).getPageSource(),
+                pageTools.getPageElements(null),
+                pageTools.getPageScripts(),
+                pageTools.getPageStyles());
+        for (String result : results) {
+            assertTrue(result.contains(" saved to " + dir) && result.contains("\"it\" (" + baseUrl + "/)"), result);
+            assertFalse(result.contains("\"first\""), "page content leaked into the result: " + result);
+        }
+        String elements = results.get(1);
+        java.nio.file.Path file = java.nio.file.Path.of(
+                elements.substring(elements.indexOf(dir.toString()), elements.indexOf(".json") + 5));
+        assertTrue(java.nio.file.Files.readAllLines(file).stream().anyMatch(l -> l.strip().equals("\"id\" : \"first\",")));
+    }
+
     @Test
     void textLocatorsFindElementsByWhatTheySay() {
         tools.navigateTo(baseUrl + "/controls");

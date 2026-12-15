@@ -4,6 +4,7 @@ import org.openqa.selenium.ElementClickInterceptedException;
 import org.openqa.selenium.WebDriverException;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import com.voltajeba.selenium.mcp.webdriver.AutoWaitSettings;
 import com.voltajeba.selenium.mcp.webdriver.BrowserOptions;
@@ -43,9 +44,17 @@ public class BrowserTools {
             + "Recommended: 300. Omitted: no animation wait. See setAutoWait.";
 
     private final BrowserSessions sessions;
+    private final PageSnapshotFiles snapshots;
 
-    public BrowserTools(BrowserSessions sessions) {
+    @Autowired
+    public BrowserTools(BrowserSessions sessions, PageSnapshotFiles snapshots) {
         this.sessions = sessions;
+        this.snapshots = snapshots;
+    }
+
+    /** With the default snapshot settings: page source to {@code .selenium-mcp} in the working directory. */
+    public BrowserTools(BrowserSessions sessions) {
+        this(sessions, new PageSnapshotFiles("file", ""));
     }
 
     @McpTool(description = "Open a browser window. Must be called before navigate. If a browser is already open, it is "
@@ -375,7 +384,9 @@ public class BrowserTools {
         }
     }
 
-    @McpTool(description = "Get the full HTML page source of the currently open browser.")
+    @McpTool(description = "Save the full HTML source of the current page to a file - often hundreds of kilobytes, "
+            + "scripts and inline SVGs included." + PageSourceTools.SAVED_TO_FILE + " To find an element's locator, "
+            + "getPageElementsFiltered is usually all you need.")
     public String getPageSource() {
         synchronized (sessions) {
             Tools tools = sessions.active();
@@ -383,7 +394,8 @@ public class BrowserTools {
                 return NO_BROWSER;
             }
             try {
-                return tools.getPageSource();
+                return snapshots.deliver(PageSnapshotFiles.Kind.PAGE_SOURCE, tools.getPageSource(), tools,
+                        sessions.label());
             } catch (Exception e) {
                 return sessions.label() + "Failed to get the page source: " + ErrorMessages.of(e);
             }

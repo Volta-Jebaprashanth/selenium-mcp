@@ -8,6 +8,8 @@ import com.voltajeba.selenium.mcp.webdriver.Tools;
 /**
  * MCP-facing wrapper around {@link Tools} for focused, token-efficient views of the current
  * page, as alternatives to the full HTML returned by {@code BrowserTools#getPageSource()}.
+ * The whole-page views go to a file through {@link PageSnapshotFiles}; the filtered query, which
+ * the agent has already narrowed, comes back in the tool result.
  */
 @Component
 @ToolGroup("page-source")
@@ -25,44 +27,53 @@ public class PageSourceTools {
     private static final int DEFAULT_MAX_DEPTH = 20;
     private static final int DEFAULT_LIMIT = 50;
 
-    private final BrowserSessions sessions;
+    static final String SAVED_TO_FILE = " Saved to a file under .selenium-mcp; the result gives its path, for you to "
+            + "search with your file tools (returned directly instead when the server runs with "
+            + "--selenium.mcp.page-output=inline).";
 
-    public PageSourceTools(BrowserSessions sessions) {
+    private final BrowserSessions sessions;
+    private final PageSnapshotFiles snapshots;
+
+    public PageSourceTools(BrowserSessions sessions, PageSnapshotFiles snapshots) {
         this.sessions = sessions;
+        this.snapshots = snapshots;
     }
 
-    @McpTool(description = "Get every <script> on the current page as a JSON array, without the rest of the HTML. "
+    @McpTool(description = "Save every <script> on the current page to a JSON file, without the rest of the HTML. "
             + "Each entry has type (external or inline), plus src for external scripts or content for inline "
-            + "scripts. Inline content over 10,000 characters is truncated with truncated: true.")
+            + "scripts. Inline content over 10,000 characters is truncated with truncated: true." + SAVED_TO_FILE)
     public String getPageScripts() {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
-                return tools.getPageScripts();
+                return snapshots.deliver(PageSnapshotFiles.Kind.PAGE_SCRIPTS, tools.getPageScripts(), tools,
+                        sessions.label());
             } catch (Exception e) {
                 return sessions.label() + "Failed to get page scripts: " + ErrorMessages.of(e);
             }
         }
     }
 
-    @McpTool(description = "Get every stylesheet on the current page as a JSON array, without the rest of the HTML. "
+    @McpTool(description = "Save every stylesheet on the current page to a JSON file, without the rest of the HTML. "
             + "Each entry has type (external or inline), plus href for external stylesheets or content for inline "
-            + "<style> tags. Inline content over 10,000 characters is truncated with truncated: true.")
+            + "<style> tags. Inline content over 10,000 characters is truncated with truncated: true." + SAVED_TO_FILE)
     public String getPageStyles() {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
-                return tools.getPageStyles();
+                return snapshots.deliver(PageSnapshotFiles.Kind.PAGE_STYLES, tools.getPageStyles(), tools,
+                        sessions.label());
             } catch (Exception e) {
                 return sessions.label() + "Failed to get page styles: " + ErrorMessages.of(e);
             }
         }
     }
 
-    @McpTool(description = "Get the ENTIRE page as a compact JSON element tree rooted at <body>, without scripts, "
-            + "styles, or comments - far cheaper to read than the full HTML source. Each node has tag, any notable "
+    @McpTool(description = "Save the ENTIRE page to a file as a JSON element tree rooted at <body>, without scripts, "
+            + "styles, or comments - far easier to search than the full HTML source." + SAVED_TO_FILE
+            + " Each node has tag, any notable "
             + "attributes present (" + NOTABLE_ATTRS_DESC + "), text (its own direct text, trimmed and truncated to "
             + "120 characters), and children. Interactive nodes (buttons, links, inputs, selects, ARIA buttons, "
             + "anything with onclick/tabindex) also get " + STATE_DESC + " "
@@ -77,7 +88,8 @@ public class PageSourceTools {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
-                return tools.getPageElements(maxDepth == null ? DEFAULT_MAX_DEPTH : maxDepth);
+                return snapshots.deliver(PageSnapshotFiles.Kind.PAGE_ELEMENTS,
+                        tools.getPageElements(maxDepth == null ? DEFAULT_MAX_DEPTH : maxDepth), tools, sessions.label());
             } catch (Exception e) {
                 return sessions.label() + "Failed to get page elements: " + ErrorMessages.of(e);
             }
@@ -103,7 +115,8 @@ public class PageSourceTools {
             + "when the locator targets a container (e.g. a <form> or <div>) rather than a leaf element like "
             + "<input>. "
             + "\n\nResults are capped by limit (default 50); the response always reports totalMatches, "
-            + "returnedMatches, and truncated so you know if more matches exist than were returned.")
+            + "returnedMatches, and truncated so you know if more matches exist than were returned. A result over "
+            + "20,000 characters (by default) is saved to a file under .selenium-mcp instead, and you get its path and those counts.")
     public String getPageElementsFiltered(
             @McpToolParam(description = LOCATOR_TYPE_DESC, required = true)
             String locatorType,
@@ -129,10 +142,13 @@ public class PageSourceTools {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
-                return tools.getPageElementsFiltered(locatorType, locatorValue,
+                String result = tools.getPageElementsFiltered(locatorType, locatorValue,
                         Boolean.TRUE.equals(includeAncestors), Boolean.TRUE.equals(includeDescendants),
                         Boolean.TRUE.equals(includeSiblings), maxDepth == null ? DEFAULT_MAX_DEPTH : maxDepth,
                         limit == null ? DEFAULT_LIMIT : limit);
+                return snapshots.deliverIfLarge(PageSnapshotFiles.Kind.MATCHING_ELEMENTS, result, tools,
+                        "To get it directly instead, narrow the query: a more specific locator, a lower limit, or "
+                                + "fewer of includeAncestors/includeSiblings/includeDescendants.");
             } catch (Exception e) {
                 return sessions.label() + "Failed to get filtered page elements: " + ErrorMessages.of(e);
             }

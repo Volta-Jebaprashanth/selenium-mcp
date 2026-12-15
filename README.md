@@ -259,7 +259,7 @@ Errors come back as the driver's one-line message (e.g. `Script error: javascrip
 | `back` / `forward` / `refresh` | Browser history navigation. |
 | `getCurrentUrl` | Returns the URL of the current page. |
 | `getTitle` | Returns the title of the current page. |
-| `getPageSource` | Returns the full HTML of the current page. |
+| `getPageSource` | Saves the full HTML of the current page to a file and returns its path (see [Whole-page results go to a file](#whole-page-results-go-to-a-file)). |
 | `click` | Clicks an element, located by strategy and value. |
 | `sendKeys` | Types text into an element, with an option to clear existing content first. |
 
@@ -269,12 +269,21 @@ Token-efficient, JSON-shaped alternatives to the raw HTML from `getPageSource` �
 
 | Tool | Description |
 |---|---|
-| `getPageScripts` | Every `<script>` on the page as a JSON array — `src` for external scripts, `content` for inline ones (truncated over 10,000 characters). No markup, no styles, no noise. |
-| `getPageStyles` | Every stylesheet as a JSON array — `href` for external `<link rel="stylesheet">`s, `content` for inline `<style>` tags (same truncation). |
-| `getPageElements` | The entire page as a compact JSON tree rooted at `<body>` — tag, notable attributes, each element's own text, and children — with `<script>`/`<style>`/comments stripped out entirely. Far cheaper for an agent to read than raw HTML. Depth-capped via `maxDepth` (default 20). |
+| `getPageScripts` | Every `<script>` on the page as a JSON array, saved to a file — `src` for external scripts, `content` for inline ones (truncated over 10,000 characters). No markup, no styles, no noise. |
+| `getPageStyles` | Every stylesheet as a JSON array, saved to a file — `href` for external `<link rel="stylesheet">`s, `content` for inline `<style>` tags (same truncation). |
+| `getPageElements` | The entire page as a JSON tree rooted at `<body>`, saved to a file — tag, notable attributes, each element's own text, and children — with `<script>`/`<style>`/comments stripped out entirely. Far easier to search than raw HTML. Depth-capped via `maxDepth` (default 20). |
 | `getPageElementsFiltered` | **The one to reach for once you know what you're looking for.** Finds *every* element matching a locator (not just the first) and returns each as JSON, with three optional context toggles: `includeAncestors` — the parent chain up to `<html>`, with `siblingIndex`/`siblingCount` on every node so you can build a locator that's actually unique (e.g. `div.container > form#login > input:nth-of-type(2)`) instead of hitting "multiple elements found"; `includeSiblings` — the other children of the same parent, e.g. a `<label>` right next to an `<input>`; `includeDescendants` — expand a match's own children, for when the locator targets a container rather than a leaf. Results are capped (`limit`, default 50) and the response always reports `totalMatches`/`returnedMatches`/`truncated`. |
 
 Example: `locatorType=xpath`, `locatorValue=//input`, `includeAncestors=true` returns one entry per `<input>` on the page, each annotated with exactly the ancestor path and sibling position needed to disambiguate it from every other `<input>`.
+
+#### Whole-page results go to a file
+
+`getPageSource`, `getPageElements`, `getPageScripts` and `getPageStyles` save their result to a file and return only its path, size and the page it came from. A whole page can run to hundreds of kilobytes, and anything a tool returns stays in the chat and is sent again on every later turn; an agent with file tools (Claude Code, Copilot agent mode and so on) searches the file for the part it needs instead. `getPageElementsFiltered` answers directly, since the locator already narrows it, up to 20,000 characters (about 5,000 tokens; change with `--selenium.mcp.inline-limit=<n>`). A larger result, say `//div` with descendants, goes to a file too, and the reply gives its path, `totalMatches`/`returnedMatches`/`truncated`, and how to narrow the query.
+
+- Files go to `.selenium-mcp/` in the server's working directory (usually the project the MCP client opened), which gets a `.gitignore` ignoring everything in it. If that folder can't be created, they go to `selenium-mcp/` in the temp directory. Choose the folder with `--selenium.mcp.output-dir=<path>`.
+- JSON is pretty-printed and HTML gets one tag per line, so a search hit is one element rather than the whole page.
+- Files are snapshots and aren't deleted by the server; delete the folder whenever you like.
+- For a client that can't read files on the machine running the server, `--selenium.mcp.page-output=inline` returns results in the tool result as before.
 
 ### Element queries (`ElementQueryTools`) — read-only
 
