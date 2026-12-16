@@ -91,7 +91,7 @@ Each item needs:
 Full numbers and caveats are in [mcp-comparison/analysis.md](mcp-comparison/analysis.md). It was one run each, so treat the gaps as indications.
 
 - **Both passed.** selenium-mcp took 177 s and 52 calls; Playwright took 202 s and 37 calls.
-- **Calls and output.** Playwright made about 25% fewer calls and returned about as much output for steps 1–7.
+- **Calls and output.** Playwright made 29% fewer calls in total (37 vs 52), about 25% fewer for the browsing part, and returned about as much output for steps 1–7.
 - **Test quality.** selenium-mcp's test had all 19 locators and every wait taken from what the session saw. Five of Playwright's locators and all its waits were guesses.
 - **Where selenium-mcp lost calls:**
   - login timing (5 calls)
@@ -110,6 +110,45 @@ Full numbers and caveats are in [mcp-comparison/analysis.md](mcp-comparison/anal
   - accessibility refs
   - `fill_form`
 
+## Feasibility review (2026-12-16)
+
+Every item below was checked against the code at `877fb05`. The causes the items name are accurate: the code does what they say. The verdicts:
+
+| Item | Verdict | Effort | Main correction |
+| --- | --- | --- | --- |
+| P1 Network-timeout advice | Do | S | `getWaitReport` can name the *next* recorded step, which an after-action note can't know |
+| P1 Pending request URLs | Do | M | Use `WebDriverWait.withMessage(Supplier)` for the helper's timeout text |
+| P1 Animation over-flagging | Do, amended | M | Filter in three places, not one; drop the focus/hover condition; defer "optional" |
+| P1 Duplicate matches | Do, amended | L | Check every match with `interactState(el, false)` (no scroll), in one script; needs the modal detection, moved into P1 |
+| P1 `getPageElements` `visibleOnly` + shortening | Do, amended | S | Filter in the page, not via `FilteredBy` (278 `isDisplayed` round trips) |
+| P1 Inside/behind modal (moved from P2) | Do | S | Prerequisite of the duplicate-match message |
+| P2 `label` strategy + suggested `By` | Do | L | Build one `webdriver/LocatorSuggester`; the Java-line item depends on it |
+| P2 URL changes | Do | S | No change |
+| P2 Toasts/alerts | Do, amended | M | Under `NONE` most toasts appear after the step returns; say so |
+| P2 Java line per step | Do, after the suggester | M | `text`/`partialText`/`label`/`index` have no pasteable `By` today; never echo typed text |
+| P3 Outline view | Do, after the suggester | M | No change |
+| P3 Pointer-cursor icons | Do | S | Check tag + `title` before `getComputedStyle` |
+| P3 Name a temporary covering element | Do | S | Shares the toast selector list |
+| P3 Explain `waitForClickable` timeouts | Partly done | S | "last covered by" already exists; add the hidden, disabled and not-found cases |
+| P3 `Waits.java` to a file | Do | S | No change |
+| P3 No repeated report on close | Do | S | No change |
+| P3 Gateway cost | Decide or drop | – | Not actionable as written; see the item |
+| P3 Faster settle | **Drop** | – | Breaks the `restartIdle` rule that a request started shortly after the action still counts |
+
+**Suggested order.** It follows the dependencies:
+
+1. P1 items 1–3. They are independent and touch only the wait path.
+2. Modal detection, then `getPageElements`, then duplicate matches. These share one page script.
+3. `LocatorSuggester`, then the `label` strategy, then the Java line, then the outline view.
+4. Toasts, then the covering-element names.
+5. Everything else.
+
+**Cross-cutting rules found in the review:**
+
+- **Keep reporting scripts out of `STATE_FN` and `wait-tracker.js`.** Both ship in the generated `Waits` helper, so anything added to them is paid for in every generated test. Modal detection, toast observation and locator suggestion go in their own script constants in `webdriver/`.
+- **One script per question.** Results that need per-element state (duplicate matches, `visibleOnly`, suggestions) should pass the whole element list to one `executeScript` call, not loop over WebDriver calls.
+- **Reporting must not change the page.** `interactState(el, true)` scrolls. Only the element the step acts on may be scrolled to, as a click would; every other match is checked with `scroll=false` and reported `offscreen` when its centre is outside the viewport.
+
 ## P1: wrong wait advice, and the biggest exploration costs
 
 These come first because they undermine selenium-mcp's main advantage, wait advice the generated test can trust, or because they cost the most calls in both runs.
@@ -118,6 +157,7 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
   - **Bug:** the login click's network wait timed out with 1 request in flight (S#6). The result and the wait report still said `Waits.afterAction(driver)`. The `Waits` helper throws `TimeoutException` when its condition isn't met, so following that advice makes the test fail at 10 s. The agent spotted this and ignored the report.
   - **Cause:** `WaitRecord.needsNetworkWait()` is true when `networkTimedOut`, so `followUp` in `tools/AutoWaitMessages` returns a network wait.
   - **Fix:** when `networkTimedOut`, recommend `Waits.animationsIdle` (if animations ran), then an explicit wait for the element the *next* step needs, with a timeout longer than the time observed. Also rephrase the timeout note: background requests are one explanation, and a slow request the next step depends on is the other (that was the real cause here). `WaitRecord.needsWait()` stays true.
+  - **Review:** `afterAction` runs before the next step exists, so it can only say "wait for the element your next step uses". `report()` can do better: the record for step N+1 holds that step's action (e.g. `click By.id: menu`), so the report line can name the element to wait for. Also check that `report()` and the `closeBrowser` report go through the same `followUp` path; today they do (`reportLine` → `followUp`).
   - **Test:** in `AutoWaitMessagesTest`, a record with `networkTimedOut=true, pending=1` must not produce `Waits.afterAction`/`Waits.networkIdle`. The existing cases stay unchanged.
 
 - [ ] **Name the requests still in flight when the network wait times out.** *(Runs 1 and 2)*
@@ -128,11 +168,25 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
     - Print them in `AutoWaitMessages` with a ready `ignoreUrls` value.
     - Make the generated `Waits` helper's `TimeoutException` message name them too (`WaitCodeGenerator.settle`), so a CI failure says which request never finished.
   - **Constraints:** change the tracker in the `.js` resource only, in ES5. Don't take the URLs from CDP or `NetworkLogFiles`: the test can't make the same check, and CDP counts requests the tracker doesn't.
+  - **Review, how:**
+    - Replace the `pending` counter's bookkeeping with a small map of in-flight entries (`id → path`). `started()` returns the id, and `finished(id)` deletes it. Keep `pending` as the map's size, so `networkIdle()` is unchanged.
+    - Get the path with `new URL(url, location.href).pathname` inside `try/catch`, falling back to the raw string cut at `?`.
+    - `fetch(Request)` already passes `input.url`, so no other change is needed there.
+    - In the helper, `new WebDriverWait(...).withMessage(() -> ...)` can run one more script on timeout to read the paths. `withMessage(Supplier)` is in Selenium 4 and Java 8, so it fits the helper's target.
+    - `WaitCodeGenerator.codeLines` drops `//` comment lines, so keep comments in the tracker on their own lines, as now.
   - **Test:** `ChromeAutoWaitIntegrationTest` already serves `/api/hang`. Assert that the result and the compiled helper's timeout message both name it. Also update `AutoWaiterTest`.
 
 - [ ] **Stop over-flagging animation waits.** *(Runs 1 and 2)*
   - **Problem:** the wait report said 17 of 19 actions need a wait in Run 1, and 16 of 17 in Run 2. That includes `sendKeys` into the login fields ("1–2 animations"), which are almost certainly focus/hover transitions. When nearly every step is flagged, the report stops telling the agent anything, and the test gets `animationsIdle` after every line.
   - **Fix (in `wait-tracker.js` only):** ignore transitions under ~150 ms, and transitions of only decorative properties (`box-shadow`, `outline`, `border-color`, `background-color`, `color`) on the focused or hovered element. In the report, mark animation-only steps (no requests, nothing covered) as optional, separate from waits that are required.
+  - **Review, the filter must go in three places.** The tracker sees animations in three ways, and filtering only the event would not fix the problem:
+    1. the `transitionrun` listener, which increments the count
+    2. the `transitionend`/`transitioncancel` listener, which resets `lastAnimation` and so restarts the idle window
+    3. `runningAnimations()`, which uses `document.getAnimations()`. That includes CSS transitions (`CSSTransition` objects), so a 200 ms `box-shadow` focus ring still holds `animationsIdle` false and raises `t.animations` through `Math.max`.
+
+    Put the decision in one `counts(animation)` function that works on the `Animation` object. It reads `transitionProperty` and `effect.getComputedTiming().duration`. The event listeners find the matching object through `event.target.getAnimations()` (Chrome 84+, Firefox 75+, Safari 14+).
+  - **Review, drop the focus/hover condition.** A decorative-property transition doesn't need a wait on *any* element, and after a click the mouse stays over the clicked element anyway. Filtering on the property alone is simpler and needs no `:hover` checks. Fades and slides use `opacity`/`transform`, which stay counted.
+  - **Review, defer "optional".** A modal fade-in is an animation-only step that *does* need a wait: clicks inside a fading modal land on the backdrop. Labelling every animation-only step optional would undo that. Land the filter first, re-measure how many steps are still flagged, and decide on the label afterwards.
   - **Test:** a Chrome integration page whose input has a focus `box-shadow` transition. `sendKeys` into it must not be flagged, and a modal fade-in still must be. Check that the generated helper still compiles.
 
 - [ ] **Explain duplicate matches on single-element tools.** *(Runs 1 and 2)*
@@ -148,7 +202,18 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
     - The message text goes in a `tools/` helper next to `AutoWaitMessages`.
     - Wire it into every single-element tool, the `waitFor*` tools included.
   - **Detail:** count before the action and outside `AutoWaiter.run`, so recorded timings aren't skewed. Only do that when the implicit wait is 0 (the default); otherwise a 0-match count adds another implicit wait to a failing step, so count only after a failure. Never fall back to a different match automatically.
+  - **Review:**
+    - **Don't scroll.** Check every match with `interactState(el, false)`, which reports `offscreen` instead of scrolling. With `scroll=true`, checking a hidden duplicate further down the page would scroll the page before the real action, which changes what the step does.
+    - **One script.** Pass the `findElements` list to a single `executeScript` that returns each match's state and its modal position. Don't make one `check()` call per element.
+    - **Reuse `click`'s check.** `click` already checks before acting (`ElementInteractor.coveredBy` → `ClickabilityChecker.check`), so the duplicate count can share that pre-check instead of adding another round trip.
+    - **Which locators.** Skip the success note when the caller passed `index`; it chose a match on purpose. Still note it when `visibleOnly` was the only filter, because the test needs a locator that is unique on its own.
+    - **Modal detection.** "Inside or behind the open dialog" needs the modal detection from P2. That item is moved here, as the next one.
   - **Test:** a unit test with a mocked driver returning 3 elements, the first hidden. A Chrome integration page with two `#dup` inputs, the first under a modal: the click still acts on the first, and the result names the count and the covering element.
+
+- [ ] **Mark elements inside or behind an open modal or dialog.** *(Run 1; moved from P2, since the item above needs it)*
+  - Detect `.modal.show`, `[role=dialog]`, `[aria-modal=true]` and `<dialog open>`. Take the topmost one that is visible.
+  - Mark each element in `getPageElements` as `inModal: true` or `behindModal: true`.
+  - Write it as a separate script constant in `webdriver/`, not in `STATE_FN`, which ships in the `Waits` helper.
 
 - [ ] **`getPageElements`: add `visibleOnly` and shorten long attribute values.** *(Runs 1 and 2)*
   - **Problem:** inline icons came back as full base64 `src`: about 6 KB in Run 1, and about 9 k of Run 2's ~74.5 k output chars (S#21, S#36). One query returned 278 matches whose first 15 were hidden dropdown items (S#19), so the agent had to write narrower XPath. `getPageElements` has no `visibleOnly`, unlike the action tools.
@@ -157,6 +222,10 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
     - Report both `totalMatches` (unfiltered) and `visibleMatches`, so the duplicate-match signal isn't lost.
     - In `PageSourceInspector`'s `describe()`, replace `data:` values with `data:image/png;base64,…(4.1 KB)` and cap other attribute values at ~200 characters with a marker. Never shorten `id`, `name`, `type`, `role`, `for` or `data-testid`.
   - **Toolset:** `getPageElements` is in `core`, so keep the new parameter's description short and check `ToolsetsServerTest`'s 15% budget.
+  - **Review, filter in the page, not via `FilteredBy`.** `FilteredBy` calls `WebElement.isDisplayed()` once per match. For S#19's 278 matches that is 278 WebDriver round trips, each one running Selenium's `isDisplayed` atom. Instead, pass every match to `ELEMENTS_JS`, filter on the `visible` flag `interactState` already computes, and apply `limit` after filtering. That costs one call and keeps the filter consistent with the `visible` field in the output.
+    - Say in the description that this `visible` is the `ClickabilityChecker` definition. The action tools' `visibleOnly` uses Selenium's `isDisplayed`, and the two differ: for example `opacity: 0` is hidden here and displayed to Selenium. Either align them or document the difference.
+    - Currently `getPageElements` resolves its locator with `locators.toBy`, not `tools.locator(...)`, so no `FilteredBy` is involved today. Keep it that way.
+  - **Review, shortening:** `NOTABLE_ATTRS` also includes `href` and `value`, which the ~200-char cap should cover too. `data:` URLs can appear in `href` as well as `src`.
   - **Test:** `PageSourceInspectorTest` for the plumbing. A Chrome integration page with a few-KB `data:` image and hidden duplicates.
 
 ## P2: find locators faster, and catch more of what a test asserts
@@ -167,6 +236,10 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
     - Add a `label` strategy to `Locators.toBy()` that matches `aria-label`, `title`, `alt`, `placeholder` or the associated `<label for>` text. Existing `text` locators keep their behaviour.
     - Have `getPageElements` give each match a suggested `By` that is unique (or the shortest that is) and how many elements it matches, e.g. `By.xpath("//a[normalize-space()='Supervisor']")`: unique, or `By.id("jobCode")`: 2 matches.
   - Add the new strategy to the strategy lists in the tool descriptions and the README.
+  - **Review:**
+    - **One suggester.** Build a `webdriver/LocatorSuggester` that, given an element, produces candidate `By`s and counts their matches in one script (`querySelectorAll` / `document.evaluate`). Candidates go in this order: unique `id`, `name`, `data-testid`, short CSS, then short XPath. The Java-line item, the outline view and the duplicate-match message all need the same thing, so build it once.
+    - **The `label` XPath works in XPath 1.0.** It is `//*[@id=//label[normalize-space()=X]/@for] | //label[normalize-space()=X]//*[self::input or self::select or self::textarea] | //*[@aria-label=X or @title=X or @alt=X or @placeholder=X]`. Report it as `By.label: X`, as `TextBy` does.
+    - **Naming.** Matching `title`/`alt` under the name `label` stretches the word. Playwright splits these into `getByLabel`, `getByTitle`, `getByAltText` and `getByPlaceholder`. One strategy is cheaper for the `core` schemas. Document exactly which attributes it matches.
 
 - [ ] **Report URL changes in action results.** *(Run 2)*
   - **Problem:** Playwright's results showed route changes (`→ #/swms/appinfo`, P#4, P#10), and its test turned them into `urlContains` waits. selenium-mcp needed a separate `getCurrentUrl` (S#12), and its test has no URL checks.
@@ -181,13 +254,22 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
     - Report what appeared between steps at the next call too.
     - The result text says it's transient and gives the wait, e.g. `visibilityOfElementLocated(By.cssSelector("[role=alert]"))` right after the action.
   - **Constraints:** keep it out of `wait-tracker.js`. It isn't a wait, and the tracker ships in the `Waits` helper. It must not delay the step's return.
+  - **Review:**
+    - **Installing.** Install it the way `AutoWaiter.apply` installs the tracker: `Page.addScriptToEvaluateOnNewDocument` on Chrome/Edge, and on other browsers on the first call after a page loads. A navigation loses what it saw.
+    - **Under `NONE`.** Under `NONE` the step returns before a toast that follows an API response appears, so it only shows up in the *next* call's result. Say so in that result ("appeared after the previous step"), so the agent doesn't attach it to the wrong step.
+    - **Shared selector list.** Keep the selector list in one constant. The covering-element item in P3 uses it too.
+    - **Asserting on a transient toast.** The advice should say to wait for it right after the action and keep the wait timeout short. A toast that is gone before the wait starts makes a flaky test, so also suggest the durable signal (the saved row, a disabled field) as the main assertion.
   - **Test:** a Chrome integration button that inserts `<div role="alert">` and removes it after 300 ms, asserting the result reports it as gone, plus a case where it stays.
-
-- [ ] **Mark elements inside or behind an open modal or dialog.** *(Run 1)*
-  Detect `.modal.show`, `[role=dialog]` and `<dialog open>`. Mark each element in `getPageElements` as `inModal: true` or `behindModal: true`. The duplicate-match message above should reuse the same detection.
 
 - [ ] **Show a Java line for every step.** *(Run 1)*
   Add the Selenium Java for each action to its result, for example `driver.findElement(By.id("addNew-button")).click(); Waits.afterAction(driver);`. The server already knows the `By` and the wait. Playwright prints the code for every step. Keep results compact: one line, no imports.
+  - **Review, only some strategies have a pasteable `By`.** That holds for `id`, `name`, `css`, `xpath`, `className`, `linkText`, `partialLinkText` and `tagName`. It does not hold for:
+    - `text`/`partialText` (and `label`). Their real XPath (`Locators.byText`) is several hundred characters, and `TextBy.toString()` prints `By.text: X`, which isn't Java.
+    - `index`/`visibleOnly`, which would print as `findElements(...).get(n)`. That is the fragile locator the duplicate-match item steers away from.
+
+    For these, use the `LocatorSuggester` from P2. Print a short candidate *after checking* that its first match is the element the step used. If no candidate passes, say "no short equivalent, see getPageElements" rather than print the long XPath.
+  - **Review, never print typed text.** "Passwords never echoed" must hold. `sendKeys` prints `sendKeys(<text>)` or a variable name, never the value. That matters most for `type=password` fields, but it applies to all of them, since the input may be a token.
+  - Depends on: `LocatorSuggester` (P2).
 
 ## P3: polish
 
@@ -196,23 +278,30 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
   - Include `role=presentation` images that have an `id`, `title` or `alt`. Playwright's snapshot dropped the plus, save and close icons on this app (P#11–P#14).
   - Give each element a locator, not a ref.
   - Put it in a non-`core` toolset unless it replaces something already in `core`.
+  - Depends on: `LocatorSuggester` (P2).
 - [ ] **Treat pointer-cursor icons as interactive in `getPageElements` trees.** *(Run 2)*
   `ClickabilityChecker.isInteractive` skips `<img>`/`<svg>`/`<span>` with a `title` and `cursor: pointer`, so a descendants tree doesn't flag the save and close icons. It's embedded in the `Waits` helper, so re-check that the helper compiles.
+  - **Review:** `serializeDescendants` calls `isInteractive` on every node of a whole-page tree. Check the tag and the `title`/`alt`/`id` first, and call `getComputedStyle` only for the few elements that pass. `cursor` is inherited, so every `<span>` inside a link has `cursor: pointer`; the attribute check is what keeps the list short. The helper's `CLICKABLE` script only calls `interactState`, so this change can't alter any wait.
 - [ ] **Name a temporary covering element in `isClickable` / `waitForClickable` failures.** *(Run 1)*
   For example: "blocked by toast `.Toastify__toast`, likely transient". Then the agent knows to use `waitForInvisible` on it. Share the selector list with the toast reporting above.
 - [ ] **Explain `waitForClickable` timeouts.** *(Run 1)*
   On timeout, report the element's state on the last try: hidden, disabled, or covered (and by which element).
+  - **Review, partly done.** `WaitHelper.waitForClickable` already appends "(last covered by …)" to the timeout message. What's missing is the case where `elementToBeClickable` returned null first: not found, hidden or disabled. In that case the condition records nothing. Record the last reason in each branch. With duplicate matches, add the count from the duplicate-match helper.
 - [ ] **Write `getWaitCodeSnippets`' helper class to a file.** *(Run 2)*
   It was Run 2's largest output (≈13.5 k chars, 18% of the total), and it's copied verbatim.
   - Save `Waits.java` under `.selenium-mcp/` via a new `PageSnapshotFiles.Kind`.
   - Return the path, the setup lines and the usage rules inline, with a note to read the file before merging it with the project's own utilities.
   - Keep it inline when `--selenium.mcp.page-output=inline`.
+  - **Review:** `PageSnapshotFiles` names files `<prefix>-<timestamp>.<ext>`. A Java file must be named after its public class, so either write a fixed `Waits.java` (overwritten each time) or tell the agent to rename the file when copying it. The fixed name is simpler.
 - [ ] **Don't repeat an unchanged wait report on `closeBrowser`.** *(Run 2)*
   `BrowserTools.pendingReport` repeated the 2.7 k report that `getWaitReport` had returned one call earlier (S#52). Remember the record count at the last `getWaitReport` per session, in `tools/` and not in `webdriver/`, and say "unchanged since getWaitReport (N steps)".
-- [ ] **Reduce what the gateway costs.** *(Run 1)*
+- [ ] **Reduce what the gateway costs.** *(Run 1)* **Decide or drop.**
   Finding the non-`core` tools took one extra `listTools` call per session. Keep `core` small.
-- [ ] **Faster settle when nothing happened (low priority).** *(Run 1)*
-  If a step's first status check finds no requests and no animations, return straight away instead of waiting out the idle windows. Every step pays at least ~0.8 s today. The recorded `WaitRecord` must be the same either way.
+  - **Review:** "keep `core` small" is already a rule in AGENTS.md, so as written this item has nothing to do. The one concrete option is to list every non-core tool name, by toolset, in the server instructions. That saves the `listTools` call, but it costs a few hundred tokens in *every* chat, which is the cost toolsets exist to avoid. One call per session is probably cheaper. Close the item unless P4 shows `listTools` costing more than one call.
+- [x] ~~**Faster settle when nothing happened.**~~ *(Run 1)* **Dropped in review.**
+  The proposal: if the first status check finds no requests and no animations, return at once instead of waiting out the idle windows (~0.8 s a step).
+  - **Why it can't keep the `WaitRecord` the same:** the idle window *is* the measurement. `restartIdle` starts the window when the wait begins precisely so that "a request an action sets off a moment later still counts": a debounced search box, a `setTimeout` fetch, a React effect after render. A first check at ~0 ms sees nothing for all of these. The record would say "no wait needed", the generated test would have no wait, and it would fail in CI. That is the very failure this server exists to prevent.
+  - **If speed matters:** the user can lower `networkIdleMillis`/`animationIdleMillis` with `setAutoWait`, which is visible and lands in the generated helper too.
 
 ## P4: measure again
 
