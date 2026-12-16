@@ -32,11 +32,12 @@ public class FileTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.uploadFile(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), absoluteFilePath);
-                return "Uploaded file " + absoluteFilePath + AutoWaitMessages.afterAction(tools);
+                tools.uploadFile(matches.by(), absoluteFilePath);
+                return "Uploaded file " + absoluteFilePath + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to upload file: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to upload file: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
         }
     }

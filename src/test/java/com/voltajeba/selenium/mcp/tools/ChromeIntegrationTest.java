@@ -374,6 +374,52 @@ class ChromeIntegrationTest {
         assertTrue(stacked.get("matches").get(2).get("behindModal").asBoolean(), stacked.toString());
     }
 
+    /** Run 2's S#30: the click goes to the #jobCode behind the popup, as a test's would, and the result says why. */
+    @Test
+    void aDuplicateIdIsExplainedWithoutChangingWhichMatchTheStepUses() {
+        tools.navigateTo(baseUrl + "/modal");
+        tools.executeScript("document.querySelectorAll('#jobCode').forEach(function (el) {"
+                + " el.addEventListener('click', function () { window.clicked = el.className; }); });");
+        BrowserTools browser = new BrowserTools(sessions);
+        Object scrollBefore = tools.executeScript("return window.scrollY");
+
+        String failed = browser.click("id", "jobCode", null, null, 0);
+        assertTrue(failed.startsWith("Failed to click element"), failed);
+        assertTrue(failed.contains("\n[matches] id=jobCode matches 2 elements (an id should be unique); this step used #0. "
+                + "#0: covered by div#batch.modal.fade.show, behind the open dialog div#batch.modal.fade.show; "
+                + "#1: clickable, inside the open dialog. In the test, By.id: jobCode finds #0. To reach #1, scope the "
+                + "locator to the dialog (css #batch #jobCode); in this session, pass index=1."), failed);
+        assertEquals(null, tools.executeScript("return window.clicked || null"));
+        assertEquals(scrollBefore, tools.executeScript("return window.scrollY"));
+
+        String timedOut = new WaitTools(sessions).waitForClickable("id", "jobCode", 1, null, null);
+        assertTrue(timedOut.contains("[matches] id=jobCode matches 2 elements"), timedOut);
+
+        String clicked = browser.click("id", "jobCode", 1, null, 0);
+        assertEquals("Clicked element located by id=jobCode", clicked);
+        assertEquals("popup", tools.executeScript("return window.clicked"));
+
+        String scoped = browser.click("css", "#batch #jobCode", null, null, 0);
+        assertEquals("Clicked element located by css=#batch #jobCode", scoped);
+    }
+
+    /** Run 1's close-button: the first match is hidden, so a test acting on it fails or reads nothing. */
+    @Test
+    void aHiddenFirstMatchIsExplainedOnFailureAndOnSuccess() {
+        String failed = new BrowserTools(sessions).click("css", ".b", null, null, 0);
+        assertTrue(failed.contains("\n[matches] css=.b matches 3 elements; this step used #0. #0: hidden; "
+                + "#1: clickable; #2: clickable. In the test, By.cssSelector: .b finds #0. To reach #1, use a locator "
+                + "that matches only it; in this session, pass index=1 or visibleOnly=true."), failed);
+        assertEquals(null, tools.executeScript("return window.clicked || null"));
+
+        ElementQueryTools query = new ElementQueryTools(sessions);
+        String displayed = query.isDisplayed("css", ".b", null, null);
+        assertTrue(displayed.startsWith("false\n[matches] css=.b matches 3 elements"), displayed);
+        assertEquals("true", query.isDisplayed("css", ".b", null, true));
+        assertEquals("true", query.isDisplayed("css", ".b", 1, null));
+        assertEquals("1", query.getText("id", "first", null, null));
+    }
+
     /** Page source, scripts and styles go to a file, and the tool result says only where it is. */
     @Test
     void wholePageToolsSaveToAFile(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {

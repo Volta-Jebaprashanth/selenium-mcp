@@ -35,10 +35,11 @@ public class ElementQueryTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                return tools.getText(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)));
+                return tools.getText(matches.by()) + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Failed to get text: " + ErrorMessages.of(e);
+                return sessions.label() + "Failed to get text: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -53,11 +54,12 @@ public class ElementQueryTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                String value = tools.getAttribute(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), attributeName);
-                return value == null ? "(null)" : value;
+                String value = tools.getAttribute(matches.by(), attributeName);
+                return (value == null ? "(null)" : value) + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Failed to get attribute: " + ErrorMessages.of(e);
+                return sessions.label() + "Failed to get attribute: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -72,10 +74,11 @@ public class ElementQueryTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                return tools.getCssValue(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), propertyName);
+                return tools.getCssValue(matches.by(), propertyName) + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Failed to get CSS value: " + ErrorMessages.of(e);
+                return sessions.label() + "Failed to get CSS value: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -89,10 +92,11 @@ public class ElementQueryTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                return tools.getTagName(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)));
+                return tools.getTagName(matches.by()) + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Failed to get tag name: " + ErrorMessages.of(e);
+                return sessions.label() + "Failed to get tag name: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -106,10 +110,11 @@ public class ElementQueryTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                return String.valueOf(tools.isDisplayed(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly))));
+                return String.valueOf(tools.isDisplayed(matches.by())) + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Failed to check displayed state: " + ErrorMessages.of(e);
+                return sessions.label() + "Failed to check displayed state: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -123,10 +128,11 @@ public class ElementQueryTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                return String.valueOf(tools.isEnabled(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly))));
+                return String.valueOf(tools.isEnabled(matches.by())) + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Failed to check enabled state: " + ErrorMessages.of(e);
+                return sessions.label() + "Failed to check enabled state: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -142,10 +148,11 @@ public class ElementQueryTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                return tools.checkClickable(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly))).describe();
+                return tools.checkClickable(matches.by()).describe() + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Failed to check clickable state: " + ErrorMessages.of(e);
+                return sessions.label() + "Failed to check clickable state: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -159,10 +166,11 @@ public class ElementQueryTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                return String.valueOf(tools.isSelected(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly))));
+                return String.valueOf(tools.isSelected(matches.by())) + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Failed to check selected state: " + ErrorMessages.of(e);
+                return sessions.label() + "Failed to check selected state: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -176,11 +184,12 @@ public class ElementQueryTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                Dimension size = tools.getElementSize(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)));
-                return size.getWidth() + "x" + size.getHeight();
+                Dimension size = tools.getElementSize(matches.by());
+                return size.getWidth() + "x" + size.getHeight() + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Failed to get element size: " + ErrorMessages.of(e);
+                return sessions.label() + "Failed to get element size: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -194,11 +203,12 @@ public class ElementQueryTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                Point location = tools.getElementLocation(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)));
-                return "(" + location.getX() + ", " + location.getY() + ")";
+                Point location = tools.getElementLocation(matches.by());
+                return "(" + location.getX() + ", " + location.getY() + ")" + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Failed to get element location: " + ErrorMessages.of(e);
+                return sessions.label() + "Failed to get element location: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }

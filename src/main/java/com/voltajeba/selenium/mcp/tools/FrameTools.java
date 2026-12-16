@@ -57,11 +57,12 @@ public class FrameTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.switchToFrame(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)));
-                return "Switched to frame located by " + locatorType + "=" + locatorValue;
+                tools.switchToFrame(matches.by());
+                return "Switched to frame located by " + locatorType + "=" + locatorValue + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Failed to switch frame: " + ErrorMessages.of(e);
+                return sessions.label() + "Failed to switch frame: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }

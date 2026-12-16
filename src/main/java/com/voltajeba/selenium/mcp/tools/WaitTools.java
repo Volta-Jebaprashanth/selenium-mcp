@@ -46,11 +46,12 @@ public class WaitTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.waitForVisible(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), resolveTimeout(timeoutSeconds));
-                return "Element is now visible.";
+                tools.waitForVisible(matches.by(), resolveTimeout(timeoutSeconds));
+                return "Element is now visible." + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Timed out waiting for element to be visible: " + ErrorMessages.of(e);
+                return sessions.label() + "Timed out waiting for element to be visible: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -66,11 +67,12 @@ public class WaitTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.waitForClickable(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), resolveTimeout(timeoutSeconds));
-                return "Element is now clickable.";
+                tools.waitForClickable(matches.by(), resolveTimeout(timeoutSeconds));
+                return "Element is now clickable." + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Timed out waiting for element to be clickable: " + ErrorMessages.of(e);
+                return sessions.label() + "Timed out waiting for element to be clickable: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -85,11 +87,12 @@ public class WaitTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.waitForPresent(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), resolveTimeout(timeoutSeconds));
-                return "Element is now present in the DOM.";
+                tools.waitForPresent(matches.by(), resolveTimeout(timeoutSeconds));
+                return "Element is now present in the DOM." + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Timed out waiting for element to be present: " + ErrorMessages.of(e);
+                return sessions.label() + "Timed out waiting for element to be present: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -104,11 +107,12 @@ public class WaitTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.waitForInvisible(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), resolveTimeout(timeoutSeconds));
-                return "Element is now invisible.";
+                tools.waitForInvisible(matches.by(), resolveTimeout(timeoutSeconds));
+                return "Element is now invisible." + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Timed out waiting for element to be invisible: " + ErrorMessages.of(e);
+                return sessions.label() + "Timed out waiting for element to be invisible: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -124,11 +128,12 @@ public class WaitTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.waitForTextPresent(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), text, resolveTimeout(timeoutSeconds));
-                return "Text is now present in element.";
+                tools.waitForTextPresent(matches.by(), text, resolveTimeout(timeoutSeconds));
+                return "Text is now present in element." + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Timed out waiting for text to appear: " + ErrorMessages.of(e);
+                return sessions.label() + "Timed out waiting for text to appear: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }
@@ -229,11 +234,12 @@ public class WaitTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.waitForAttributeToBe(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), attribute, expectedValue, resolveTimeout(timeoutSeconds));
-                return "Attribute \"" + attribute + "\" is now \"" + expectedValue + "\".";
+                tools.waitForAttributeToBe(matches.by(), attribute, expectedValue, resolveTimeout(timeoutSeconds));
+                return "Attribute \"" + attribute + "\" is now \"" + expectedValue + "\"." + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Timed out waiting for attribute value: " + ErrorMessages.of(e);
+                return sessions.label() + "Timed out waiting for attribute value: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }

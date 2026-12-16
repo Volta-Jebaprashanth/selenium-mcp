@@ -31,11 +31,12 @@ public class ActionsTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.hover(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)));
-                return "Hovered over element." + AutoWaitMessages.afterAction(tools);
+                tools.hover(matches.by());
+                return "Hovered over element." + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to hover: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to hover: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
         }
     }
@@ -49,11 +50,12 @@ public class ActionsTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.doubleClick(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)));
-                return "Double-clicked element." + AutoWaitMessages.afterAction(tools);
+                tools.doubleClick(matches.by());
+                return "Double-clicked element." + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to double-click: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to double-click: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
         }
     }
@@ -67,11 +69,12 @@ public class ActionsTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.rightClick(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)));
-                return "Right-clicked element." + AutoWaitMessages.afterAction(tools);
+                tools.rightClick(matches.by());
+                return "Right-clicked element." + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to right-click: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to right-click: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
         }
     }
@@ -85,11 +88,12 @@ public class ActionsTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.clickAndHold(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)));
-                return "Clicked and held element." + AutoWaitMessages.afterAction(tools);
+                tools.clickAndHold(matches.by());
+                return "Clicked and held element." + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to click and hold: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to click and hold: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
         }
     }
@@ -137,11 +141,12 @@ public class ActionsTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.dragAndDropByOffset(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), xOffset, yOffset);
-                return "Dragged element by offset (" + xOffset + ", " + yOffset + ")" + AutoWaitMessages.afterAction(tools);
+                tools.dragAndDropByOffset(matches.by(), xOffset, yOffset);
+                return "Dragged element by offset (" + xOffset + ", " + yOffset + ")" + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to drag by offset: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to drag by offset: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
         }
     }

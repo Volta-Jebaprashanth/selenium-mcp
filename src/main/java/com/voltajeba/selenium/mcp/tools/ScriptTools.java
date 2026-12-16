@@ -109,11 +109,12 @@ public class ScriptTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.scrollIntoView(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)));
-                return "Scrolled element into view.";
+                tools.scrollIntoView(matches.by());
+                return "Scrolled element into view." + matches.success();
             } catch (Exception e) {
-                return sessions.label() + "Failed to scroll into view: " + ErrorMessages.of(e);
+                return sessions.label() + "Failed to scroll into view: " + ErrorMessages.of(e) + matches.failure(e);
             }
         }
     }

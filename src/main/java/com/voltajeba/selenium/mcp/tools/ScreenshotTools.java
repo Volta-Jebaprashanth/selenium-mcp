@@ -78,15 +78,16 @@ public class ScreenshotTools {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return error("No browser is open. Call openBrowser first.");
+            MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 if (filePath == null || filePath.isBlank()) {
-                    return image(tools.takeElementScreenshotBase64(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly))),
-                            "Element screenshot");
+                    return image(tools.takeElementScreenshotBase64(matches.by()),
+                            "Element screenshot" + matches.success());
                 }
-                tools.takeElementScreenshotToFile(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), filePath);
-                return text("Element screenshot saved to " + filePath);
+                tools.takeElementScreenshotToFile(matches.by(), filePath);
+                return text("Element screenshot saved to " + filePath + matches.success());
             } catch (Exception e) {
-                return error(sessions.label() + "Failed to take element screenshot: " + ErrorMessages.of(e));
+                return error(sessions.label() + "Failed to take element screenshot: " + ErrorMessages.of(e) + matches.failure(e));
             }
         }
     }

@@ -435,16 +435,18 @@ public class BrowserTools {
                 return NO_BROWSER;
             }
             int wait = waitIfCoveredSeconds == null ? DEFAULT_WAIT_IF_COVERED_SECONDS : Math.max(0, waitIfCoveredSeconds);
+            MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.click(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), Duration.ofSeconds(wait));
+                tools.click(matches.by(), Duration.ofSeconds(wait));
                 return sessions.label() + "Clicked element located by " + locatorType + "=" + locatorValue
-                        + AutoWaitMessages.afterAction(tools);
+                        + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (ElementClickInterceptedException e) {
                 return sessions.label() + "Failed to click element: another element still covered it after " + wait
                         + "s. Wait for that element to go away (e.g. waitForInvisible on it) or raise waitIfCoveredSeconds. "
-                        + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
+                        + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             } catch (Exception e) {
-                return sessions.label() + "Failed to click element: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to click element: " + ErrorMessages.of(e) + matches.failure(e)
+                        + AutoWaitMessages.failureHint(tools, e);
             }
         }
     }
@@ -466,12 +468,14 @@ public class BrowserTools {
             if (!tools.isBrowserOpen()) {
                 return NO_BROWSER;
             }
+            MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.sendKeys(tools.locator(locatorType, locatorValue, index, Boolean.TRUE.equals(visibleOnly)), text, Boolean.TRUE.equals(clearFirst));
+                tools.sendKeys(matches.by(), text, Boolean.TRUE.equals(clearFirst));
                 return sessions.label() + "Sent keys to element located by " + locatorType + "=" + locatorValue
-                        + AutoWaitMessages.afterAction(tools);
+                        + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to send keys: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to send keys: " + ErrorMessages.of(e) + matches.failure(e)
+                        + AutoWaitMessages.failureHint(tools, e);
             }
         }
     }

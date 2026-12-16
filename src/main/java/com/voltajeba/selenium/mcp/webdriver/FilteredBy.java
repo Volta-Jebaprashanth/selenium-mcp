@@ -40,6 +40,37 @@ public class FilteredBy extends By {
         return index < matches.size() ? List.of(matches.get(index)) : List.of();
     }
 
+    public By base() {
+        return base;
+    }
+
+    public Integer index() {
+        return index;
+    }
+
+    public boolean visibleOnly() {
+        return visibleOnly;
+    }
+
+    /**
+     * @param baseMatches the base locator's matches, in document order
+     * @return the position in {@code baseMatches} of the element {@link #findElement} would return, or -1 if
+     * none; with {@code visibleOnly}, only as many matches are checked as it takes to get there
+     */
+    public int position(List<WebElement> baseMatches) {
+        int wanted = index == null ? 0 : index;
+        if (!visibleOnly) {
+            return wanted < baseMatches.size() ? wanted : -1;
+        }
+        int seen = 0;
+        for (int i = 0; i < baseMatches.size(); i++) {
+            if (isDisplayed(baseMatches.get(i)) && seen++ == wanted) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     private static boolean isDisplayed(WebElement element) {
         try {
             return element.isDisplayed();
