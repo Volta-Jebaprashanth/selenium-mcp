@@ -96,13 +96,17 @@ final class AutoWaitMessages {
                     + "plain Selenium click there fails with ElementClickInterceptedException, so in the generated test "
                     + "wait for it first: Waits.clickable(driver, <locator>).");
         }
-        if (record.tracked() && (record.needsNetworkWait() || record.needsAnimationWait())) {
+        if (needsFollowUp(record)) {
             parts.add(settled(record) + " In the generated test, follow this step with: " + followUp(record) + ";");
         }
         if (record.networkTimedOut()) {
-            parts.add("The network was still busy when the wait timed out (" + record.pending() + " request(s) in flight); "
-                    + "carried on anyway. If those are background requests (analytics, long polling), "
-                    + "add their URL to setAutoWait's ignoreUrls.");
+            parts.add("The network was still busy when the wait timed out after " + format(record.networkWaited()) + " ("
+                    + record.pending() + " request(s) in flight); carried on anyway. Don't follow this step with "
+                    + "Waits.networkIdle or Waits.afterAction in the generated test: they would time out the same way "
+                    + "and fail it. Either a request the next step depends on is slow - then wait for the element the "
+                    + "next step uses, with a timeout longer than the " + format(record.networkWaited()) + " seen here: "
+                    + longerClickableWait(record, "<locator>") + " - or these are background requests (analytics, "
+                    + "long polling) - then add their URL to setAutoWait's ignoreUrls.");
         }
         if (record.animationTimedOut()) {
             parts.add("Animations were still running when the wait timed out; carried on anyway.");
@@ -143,17 +147,20 @@ final class AutoWaitMessages {
      */
     static String report(Tools tools) {
         List<WaitRecord> records = tools.getWaitRecords();
-        List<WaitRecord> needing = records.stream().filter(WaitRecord::needsWait).toList();
+        long needing = records.stream().filter(WaitRecord::needsWait).count();
         StringBuilder sb = new StringBuilder("Wait strategy: ").append(describe(tools.getAutoWait())).append(".\n");
         boolean tracking = tools.getAutoWait().waitsAfterActions() || records.stream().anyMatch(WaitRecord::tracked);
-        if (needing.isEmpty()) {
+        if (needing == 0) {
             sb.append(records.isEmpty() ? "No actions recorded yet." : "None of the " + records.size()
                     + " recorded action(s) needs a wait in the generated test.");
         } else {
-            sb.append(needing.size()).append(" of ").append(records.size())
+            sb.append(needing).append(" of ").append(records.size())
                     .append(" recorded action(s) need a wait in the generated test:\n");
-            for (WaitRecord record : needing) {
-                sb.append(reportLine(record)).append('\n');
+            for (int i = 0; i < records.size(); i++) {
+                if (records.get(i).needsWait()) {
+                    WaitRecord next = i + 1 < records.size() ? records.get(i + 1) : null;
+                    sb.append(reportLine(records.get(i), next)).append('\n');
+                }
             }
             sb.append("Steps not listed set off nothing the session could see; they need no wait.");
         }
@@ -165,18 +172,56 @@ final class AutoWaitMessages {
         return sb.toString();
     }
 
-    private static String reportLine(WaitRecord record) {
+    /**
+     * @param next the step recorded after this one, or {@code null}: when this step's network wait timed out,
+     *             the explicit wait the test needs instead is on the element that step uses
+     */
+    private static String reportLine(WaitRecord record, WaitRecord next) {
         List<String> needs = new ArrayList<>();
         if (record.needsClickableWait()) {
             needs.add("covered by " + record.coveredBy() + " -> Waits.clickable(driver, <locator>) before it");
         }
-        if (record.tracked() && (record.needsNetworkWait() || record.needsAnimationWait())) {
+        if (needsFollowUp(record)) {
             needs.add(triggered(record) + " -> " + followUp(record) + " after it");
         }
         if (record.networkTimedOut()) {
-            needs.add("network never went idle here (" + record.pending() + " request(s) in flight) - consider ignoreUrls");
+            String target = next != null && usesElement(next)
+                    ? "before step " + next.step() + " (" + next.action() + "), wait for its element"
+                    : "wait for the element the next step uses";
+            needs.add("network never went idle (" + record.pending() + " request(s) still in flight after "
+                    + format(record.networkWaited()) + "), so not Waits.networkIdle/afterAction, which would time out "
+                    + "too -> " + target + " with a longer timeout: " + longerClickableWait(record, "<locator>")
+                    + "; or, if those are background requests, add their URL to ignoreUrls");
         }
         return " " + record.step() + ". " + record.action() + " - " + String.join("; ", needs);
+    }
+
+    /**
+     * Whether a {@code Waits} call follows the step. {@code Waits.networkIdle} (and {@code afterAction}, which
+     * includes it) throws when the network doesn't go idle in time, so a step whose network wait timed out
+     * here is never followed by one: the test would fail there. Its animations still get {@code animationsIdle}.
+     */
+    private static boolean needsFollowUp(WaitRecord record) {
+        return record.tracked() && (networkWaitHelps(record) || record.needsAnimationWait());
+    }
+
+    private static boolean networkWaitHelps(WaitRecord record) {
+        return record.needsNetworkWait() && !record.networkTimedOut();
+    }
+
+    /**
+     * Element actions are recorded as {@code "<action> <By>"}, and every {@code By} prints as {@code By.<strategy>: ...}.
+     */
+    private static boolean usesElement(WaitRecord record) {
+        return record.action() != null && record.action().contains(" By.");
+    }
+
+    /**
+     * @return a {@code Waits.clickable} call whose timeout is about twice what the session waited, in whole seconds
+     */
+    private static String longerClickableWait(WaitRecord record, String locator) {
+        long seconds = Math.max(1, Math.round(record.networkWaited().toMillis() / 1000.0)) * 2;
+        return "Waits.clickable(driver, " + locator + ", Duration.ofSeconds(" + seconds + "))";
     }
 
     private static String settled(WaitRecord record) {
@@ -203,7 +248,7 @@ final class AutoWaitMessages {
     }
 
     private static String followUp(WaitRecord record) {
-        boolean network = record.needsNetworkWait();
+        boolean network = networkWaitHelps(record);
         boolean animations = record.needsAnimationWait();
         if (network && animations) {
             return "Waits.afterAction(driver)";

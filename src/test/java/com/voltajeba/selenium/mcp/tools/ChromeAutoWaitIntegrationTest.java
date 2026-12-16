@@ -171,8 +171,11 @@ class ChromeAutoWaitIntegrationTest {
         WaitRecord record = tools.getLastWaitRecord();
         assertTrue(record.networkTimedOut(), record.toString());
         assertEquals(1, record.pending());
-        assertTrue(result.contains("still busy when the wait timed out (1 request(s) in flight)"), result);
-        assertTrue(result.contains("Waits.networkIdle(driver)"), result);
+        assertTrue(result.contains("still busy when the wait timed out after"), result);
+        assertTrue(result.contains("(1 request(s) in flight)"), result);
+        // the Waits helper's networkIdle would time out on /api/hang too, so it must not be prescribed
+        assertFalse(result.contains("follow this step with:"), result);
+        assertTrue(result.contains("Waits.clickable(driver, <locator>, Duration.ofSeconds(2))"), result);
     }
 
     @Test

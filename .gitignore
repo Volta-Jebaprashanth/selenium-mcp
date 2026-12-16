@@ -42,3 +42,6 @@ build/
 
 ### MCP client config (local) ###
 /.mcp.json
+
+### Reference source: Playwright MCP (cloned from github.com/microsoft/playwright-mcp) ###
+/source-code-playwright-mcp/

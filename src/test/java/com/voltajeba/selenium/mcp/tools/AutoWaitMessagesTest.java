@@ -88,6 +88,50 @@ class AutoWaitMessagesTest {
     }
 
     @Test
+    void aTimedOutNetworkWaitIsNotPrescribedToTheTest() {
+        when(tools.getLastWaitRecord()).thenReturn(record(Duration.ZERO, 1, 0, true));
+
+        String note = AutoWaitMessages.afterAction(tools);
+
+        assertFalse(note.contains("follow this step with:"), note);
+        assertTrue(note.contains("timed out after 10s (1 request(s) in flight)"), note);
+        assertTrue(note.contains("Don't follow this step with Waits.networkIdle or Waits.afterAction"), note);
+        assertTrue(note.contains("a request the next step depends on is slow"), note);
+        assertTrue(note.contains("Waits.clickable(driver, <locator>, Duration.ofSeconds(20))"), note);
+    }
+
+    @Test
+    void aTimedOutNetworkWaitStillPrescribesItsAnimationWait() {
+        when(tools.getLastWaitRecord()).thenReturn(record(Duration.ZERO, 1, 2, true));
+
+        String note = AutoWaitMessages.afterAction(tools);
+
+        assertTrue(note.contains("follow this step with: Waits.animationsIdle(driver);"), note);
+        assertFalse(note.contains("Waits.afterAction(driver)"), note);
+        assertFalse(note.contains("Waits.networkIdle(driver)"), note);
+    }
+
+    @Test
+    void theReportPointsATimedOutStepAtTheNextStepsElement() {
+        when(tools.getWaitRecords()).thenReturn(List.of(
+                record(1, "click By.id: login", Duration.ZERO, 1, 2, true),
+                record(2, "click By.linkText: Labor", Duration.ZERO, 0, 0, false),
+                record(3, "click By.id: slow", Duration.ZERO, 1, 0, true)));
+
+        String report = AutoWaitMessages.report(tools);
+
+        assertTrue(report.contains(" 1. click By.id: login - set off 1 request(s) and 2 animation(s) -> "
+                + "Waits.animationsIdle(driver) after it; network never went idle (1 request(s) still in flight after 10s)"),
+                report);
+        assertTrue(report.contains("before step 2 (click By.linkText: Labor), wait for its element with a longer timeout: "
+                + "Waits.clickable(driver, <locator>, Duration.ofSeconds(20))"), report);
+        assertTrue(report.contains(" 3. click By.id: slow - network never went idle"), report);
+        assertTrue(report.contains("wait for the element the next step uses"), report);
+        assertFalse(report.contains("Waits.afterAction(driver)"), report);
+        assertFalse(report.contains("Waits.networkIdle(driver)"), report);
+    }
+
+    @Test
     void failuresAMissingWaitCausesGetAHint() {
         when(tools.getAutoWait()).thenReturn(AutoWaitSettings.NONE);
 
@@ -158,7 +202,8 @@ class AutoWaitMessagesTest {
     private static WaitRecord record(int step, String action, Duration covered, int requests, int animations,
                                      boolean networkTimedOut) {
         return new WaitRecord(step, action, covered.isZero() ? null : "div.spinner", covered, requests, animations,
-                requests > 0 ? Duration.ofMillis(820) : Duration.ZERO, networkTimedOut, networkTimedOut ? 1 : 0,
+                networkTimedOut ? AutoWaitSettings.DEFAULT_TIMEOUT : requests > 0 ? Duration.ofMillis(820) : Duration.ZERO,
+                networkTimedOut, networkTimedOut ? 1 : 0,
                 Duration.ZERO, false, false);
     }
 }

@@ -153,7 +153,7 @@ Every item below was checked against the code at `877fb05`. The causes the items
 
 These come first because they undermine selenium-mcp's main advantage, wait advice the generated test can trust, or because they cost the most calls in both runs.
 
-- [ ] **Don't recommend a network wait after a step whose network wait timed out.** *(Run 2)*
+- [x] **Don't recommend a network wait after a step whose network wait timed out.** *(Run 2)* **Done** in `tools/AutoWaitMessages` (`needsFollowUp`/`networkWaitHelps`); `report()` names the next recorded step. `ignoreUrls` advice still lacks the URL until the next item lands.
   - **Bug:** the login click's network wait timed out with 1 request in flight (S#6). The result and the wait report still said `Waits.afterAction(driver)`. The `Waits` helper throws `TimeoutException` when its condition isn't met, so following that advice makes the test fail at 10 s. The agent spotted this and ignored the report.
   - **Cause:** `WaitRecord.needsNetworkWait()` is true when `networkTimedOut`, so `followUp` in `tools/AutoWaitMessages` returns a network wait.
   - **Fix:** when `networkTimedOut`, recommend `Waits.animationsIdle` (if animations ran), then an explicit wait for the element the *next* step needs, with a timeout longer than the time observed. Also rephrase the timeout note: background requests are one explanation, and a slow request the next step depends on is the other (that was the real cause here). `WaitRecord.needsWait()` stays true.
