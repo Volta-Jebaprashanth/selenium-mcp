@@ -54,6 +54,23 @@ public class AutoWaiter {
     private String initScriptId;
     private int steps;
     private WaitRecord last;
+    private volatile Step current = Step.NONE;
+
+    /**
+     * The last action started, and when it finished: {@link NetworkMonitor} tags each request with it, so a
+     * request can be traced to the step that came before it.
+     *
+     * @param number        the step's number, as in {@link WaitRecord#step()}; 0 before the first action
+     * @param action        what the step did, e.g. {@code click By.id: submit}; {@code null} before the first action
+     * @param endedAtMillis when the action (and any wait after it) finished, or -1 while it is still running
+     */
+    public record Step(int number, String action, long endedAtMillis) {
+        public static final Step NONE = new Step(0, null, -1);
+
+        public boolean running() {
+            return number > 0 && endedAtMillis < 0;
+        }
+    }
 
     public AutoWaiter(WebDriver driver) {
         this.driver = driver;
@@ -110,18 +127,31 @@ public class AutoWaiter {
      */
     public void runCoverable(String action, Supplier<ElementInteractor.Covered> body) {
         last = null;
-        boolean tracking = settings.waitsAfterActions();
-        if (tracking) {
-            mark();
+        int number = steps + 1;
+        current = new Step(number, action, -1);
+        try {
+            boolean tracking = settings.waitsAfterActions();
+            if (tracking) {
+                mark();
+            }
+            ElementInteractor.Covered covered = body.get();
+            steps++;
+            if (tracking) {
+                record(settle(action, covered));
+            } else if (covered.by() != null) {
+                record(new WaitRecord(steps, action, covered.by(), covered.duration(), -1, -1,
+                        Duration.ZERO, false, 0, Duration.ZERO, false, false));
+            }
+        } finally {
+            current = new Step(number, action, System.currentTimeMillis());
         }
-        ElementInteractor.Covered covered = body.get();
-        steps++;
-        if (tracking) {
-            record(settle(action, covered));
-        } else if (covered.by() != null) {
-            record(new WaitRecord(steps, action, covered.by(), covered.duration(), -1, -1,
-                    Duration.ZERO, false, 0, Duration.ZERO, false, false));
-        }
+    }
+
+    /**
+     * @return the last action started (still running, or finished and when), or {@link Step#NONE} before the first
+     */
+    public Step currentStep() {
+        return current;
     }
 
     /**

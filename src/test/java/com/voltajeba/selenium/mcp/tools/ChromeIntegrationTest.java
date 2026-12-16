@@ -191,6 +191,42 @@ class ChromeIntegrationTest {
         tools.stopNetworkCapture();
     }
 
+    /** Capture starts with the session, tags requests with the step before them, and its log outlives the browser. */
+    @Test
+    void aNewSessionLogsItsRequestsToAFileThatOutlivesIt(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        PageSnapshotFiles files = new PageSnapshotFiles("file", dir.toString());
+        NetworkLogFiles logs = new NetworkLogFiles(files, true, false, true, NetworkLogFiles.DEFAULT_LIMIT_BYTES);
+        BrowserTools browser = new BrowserTools(sessions, files, logs);
+        NetworkTools network = new NetworkTools(sessions, logs);
+
+        String opened = browser.openBrowser("chrome", true, false, "800x600", null, null, null, null, "netlog");
+        try {
+            assertTrue(opened.contains("Network capture is on: requests are logged to " + dir), opened);
+            browser.navigate(baseUrl + "/api/orders");
+
+            String summary = "";
+            for (int i = 0; i < 50 && !summary.contains("/api/orders"); i++) {
+                Thread.sleep(100);
+                summary = network.getNetworkLog("/api/orders", null, null, null, 1, null);
+            }
+            assertTrue(summary.contains("step 1  GET 200") && summary.contains("1 = navigate " + baseUrl + "/api/orders"),
+                    summary);
+            String entry = network.getNetworkEntry(1L);
+            assertTrue(entry.contains("\"responseBody\" : \"{\\\"ok\\\":true}\""), entry);
+        } finally {
+            browser.closeBrowser("netlog", null);
+        }
+
+        java.nio.file.Path file;
+        try (java.util.stream.Stream<java.nio.file.Path> listing = java.nio.file.Files.list(dir.resolve("network"))) {
+            file = listing.findFirst().orElseThrow();
+        }
+        String logged = java.nio.file.Files.readString(file);
+        assertTrue(file.getFileName().toString().endsWith("_netlog.001.jsonl"), file.toString());
+        assertTrue(logged.contains("\"step\":1,\"action\":\"navigate " + baseUrl + "/api/orders\""), logged);
+    }
+
     @Test
     void networkMocksAndBlocksApplyToPageRequests() {
         tools.mockResponse("/api/mocked", "GET", 418, "application/json", "{\"mocked\":true}", null);
@@ -213,10 +249,45 @@ class ChromeIntegrationTest {
         ObjectMapper json = new ObjectMapper();
         assertTrue(tools.getPageElements(20).contains("\"first\""));
 
-        JsonNode filtered = json.readTree(tools.getPageElementsFiltered("css", ".b", true, false, false, 20, 2));
+        JsonNode filtered = json.readTree(tools.getPageElements("css", ".b", true, false, false, 20, 2));
         assertEquals(3, filtered.get("totalMatches").asInt());
         assertEquals(2, filtered.get("returnedMatches").asInt());
         assertTrue(filtered.get("truncated").asBoolean());
+    }
+
+    /** Page source, scripts and styles go to a file, and the tool result says only where it is. */
+    @Test
+    void wholePageToolsSaveToAFile(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+        PageSnapshotFiles files = new PageSnapshotFiles("file", dir.toString());
+        PageSourceTools pageTools = new PageSourceTools(sessions, files);
+        for (String result : List.of(new BrowserTools(sessions, files).getPageSource(), pageTools.getPageScripts(),
+                pageTools.getPageStyles())) {
+            assertTrue(result.contains(" saved to " + dir) && result.contains("\"it\" (" + baseUrl + "/)"), result);
+            assertFalse(result.contains("\"first\""), "page content leaked into the result: " + result);
+        }
+    }
+
+    /** One tool for both: no locator is the whole page, and only a result over the limit goes to a file. */
+    @Test
+    void pageElementsWithoutALocatorIsTheWholePage(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        PageSourceTools direct = new PageSourceTools(sessions, new PageSnapshotFiles("file", dir.toString()));
+        JsonNode page = new ObjectMapper().readTree(direct.getPageElements(null, null, null, null, null, null, null));
+        JsonNode body = page.get("matches").get(0);
+        assertEquals("body", body.get("tag").asText());
+        assertFalse(body.has("siblingIndex") || body.has("clickable"), body.toString());
+        assertTrue(body.get("descendants").toString().contains("\"first\""), body.toString());
+
+        assertEquals("Give both locatorType and locatorValue, or neither for the whole page.",
+                direct.getPageElements("css", null, null, null, null, null, null));
+
+        PageSourceTools spilling = new PageSourceTools(sessions, new PageSnapshotFiles("file", dir.toString(), 100));
+        String saved = spilling.getPageElements(null, null, null, null, null, null, null);
+        assertTrue(saved.startsWith("Page elements: ") && saved.contains("Saved to " + dir), saved);
+        assertFalse(saved.contains("\"first\""), saved);
+        java.nio.file.Path file = java.nio.file.Path.of(
+                saved.substring(saved.indexOf(dir.toString()), saved.indexOf(".json") + 5));
+        assertTrue(java.nio.file.Files.readAllLines(file).stream().anyMatch(l -> l.strip().equals("\"id\" : \"first\",")));
     }
 
     @Test
@@ -243,7 +314,7 @@ class ChromeIntegrationTest {
         assertEquals("false: covered by div#overlay.loading.backdrop", tools.checkClickable(under).describe());
         String waited = new WaitTools(sessions).waitForClickable("id", "under", 1, null, null);
         assertTrue(waited.contains("covered by div#overlay"), waited);
-        JsonNode match = new ObjectMapper().readTree(tools.getPageElementsFiltered(under, false, false, false, 20, 5))
+        JsonNode match = new ObjectMapper().readTree(tools.getPageElements(under, false, false, false, 20, 5))
                 .get("matches").get(0);
         assertTrue(match.get("visible").asBoolean());
         assertTrue(match.get("enabled").asBoolean());

@@ -19,7 +19,7 @@ Every test automation engineer who's tried pairing an AI coding assistant with a
 
 [Playwright MCP](https://github.com/microsoft/playwright-mcp) solved this on the Node/Playwright side with structured accessibility-tree snapshots instead of raw DOM dumps. **`selenium-mcp` brings that same capability to the Java/Selenium/REST Assured test automation ecosystem — as far as we're aware, it's the only Selenium-based MCP server that does, and the only one built specifically for test automation engineers rather than general browser-automation agents.**
 
-`PageSourceTools` gives an agent focused, JSON-shaped views of the page instead of raw markup — scripts only, styles only, a compact element tree — and, most powerfully, `getPageElementsFiltered`: it finds *every* element matching a locator in one call and hands back the exact ancestor chain and sibling position (`div.container > form#login > input:nth-of-type(2)`) needed to write a locator that's unique on the first try, no more trial-and-error against the live page. See [Page inspection](#page-inspection-pagesourcetools--the-flagship-feature) below.
+`PageSourceTools` gives an agent focused, JSON-shaped views of the page instead of raw markup — scripts only, styles only, and, most powerfully, `getPageElements`: given a locator it finds *every* matching element in one call and hands back the exact ancestor chain and sibling position (`div.container > form#login > input:nth-of-type(2)`) needed to write a locator that's unique on the first try, no more trial-and-error against the live page. See [Page inspection](#page-inspection-pagesourcetools--the-flagship-feature) below.
 
 | | selenium-mcp | Other Selenium MCP servers | Playwright MCP |
 |---|---|---|---|
@@ -134,7 +134,57 @@ Download the jar (see [Get the jar](#get-the-jar) above), then point your MCP cl
 
 ### Loading fewer tools
 
-Every tool's schema costs the client tokens. Tool classes are grouped, and groups you don't need can be switched off with a launch argument. `BrowserTools` (lifecycle, navigation, click, sendKeys) is always on.
+Every tool's schema costs the client tokens, and some clients (GitHub Copilot in IntelliJ, for one) load every schema into every chat, even one that never opens a browser. There are two ways to cut that down.
+
+#### Toolsets: list fewer tools, keep all of them
+
+`--toolsets` chooses which tools `tools/list` returns. The other tools stay available in the same chat through three gateway tools, so the agent can still switch into a frame or answer an alert. The tool list is fixed at startup and never changes during a chat, so the client's prompt cache keeps working.
+
+```json
+"args": ["-y", "@voltajeba/selenium-mcp", "--toolsets", "core"]
+```
+
+With `core`, the client sees 25 tools instead of 123, at under 15% of the full list's size (about 3.6K tokens instead of 24K): the 22 tools a locator-and-wait session uses on almost every step, plus the gateway:
+
+| Gateway tool | Does |
+| --- | --- |
+| `listTools(toolset?)` | Without a toolset: the toolsets, what each covers and their tool counts. With one: its tools, one line each (`all` lists every tool not in the tool list). |
+| `describeTool(name)` | A tool's full description and input schema, exactly as `tools/list` shows it with `all`. Takes several comma-separated names. |
+| `callTool(name, arguments)` | Runs the tool, with the same result as a direct call. Its auto-waits and wait report entries are the real tool's. Arguments are checked against the tool's schema, and a mismatch returns the expected schema. |
+
+A typical sequence is `listTools("frames")` → `describeTool("switchToFrameByNameOrId")` → `callTool("switchToFrameByNameOrId", {"nameOrId": "editor"})`. A client that calls a hidden tool by name directly also gets it.
+
+| Toolset | Tools |
+| --- | --- |
+| `core` (22) | getStatus, openBrowser, launchDebugBrowser, connectToBrowser, closeBrowser, listSessions, switchSession, navigate, getCurrentUrl, click, sendKeys, pressKey, getText, elementExists, getPageElements, waitForVisible, waitForInvisible, waitForClickable, takeScreenshot, setAutoWait, getWaitReport, getWaitCodeSnippets |
+| `navigation` (15) | back, forward, refresh, getTitle, openNewTab, closeCurrentWindow, getWindowHandle, getWindowHandles, switchToWindow, getWindowSize, setWindowSize, setWindowPosition, maximizeWindow, minimizeWindow, fullscreenWindow |
+| `inspect` (14) | getAttribute, getCssValue, getTagName, getElementLocation, getElementSize, getElementsText, countElements, isClickable, isDisplayed, isEnabled, isSelected, getPageSource, getPageScripts, getPageStyles |
+| `actions` (12) | doubleClick, rightClick, hover, clickAndHold, releaseClick, dragAndDrop, dragAndDropByOffset, scrollBy, scrollIntoView, scrollToBottom, scrollToTop, uploadFile |
+| `network` (13) | startNetworkCapture, stopNetworkCapture, getNetworkLog, getNetworkEntry, clearNetworkLog, blockRequests, clearBlockedRequests, mockResponse, clearMockResponses, setNetworkConditions, getNetworkConditions, clearNetworkConditions, setBasicAuthCredentials |
+| `waits` (12) | waitForPresent, waitForAttributeToBe, waitForElementCount, waitForJsCondition, waitForNumberOfWindowsToBe, waitForPageLoad, waitForTextPresent, waitForTitleContains, waitForUrlContains, waitForNetworkIdle, getPendingRequestCount, getAutoWait |
+| `select` (6) | selectByIndex, selectByValue, selectByVisibleText, deselectAllOptions, isMultipleSelect, getSelectedOptionsText |
+| `scripts` (6) | executeScript, addInitScript, removeInitScript, startConsoleCapture, getConsoleLogs, clearConsoleLogs |
+| `http` (6) | httpGet, httpPost, httpPut, httpPatch, httpDelete, httpRequest |
+| `frames` (5) | switchToFrame, switchToFrameByIndex, switchToFrameByNameOrId, switchToParentFrame, switchToDefaultContent |
+| `alerts` (5) | acceptAlert, dismissAlert, getAlertText, isAlertPresent, sendKeysToAlert |
+| `cookies` (5) | addCookie, getCookie, getAllCookies, deleteCookie, deleteAllCookies |
+| `output` (2) | printToPdf, takeElementScreenshot |
+
+- Give several toolsets comma-separated, e.g. `--toolsets core,frames,alerts`; `--toolsets=core` works too.
+- The `SELENIUM_MCP_TOOLSETS` environment variable sets the same thing when there is no argument.
+- The default is `all`: every tool is listed, there are no gateway tools, and the tool list is the same as before toolsets existed.
+- An unknown toolset name stops the server at startup, and the log lists the valid names.
+- When the list is not `all`, listed tools are sent in a compact form:
+  - Each tool keeps the first sentence of its description.
+  - Parameter descriptions are shortened.
+  - Annotations that only restate MCP defaults, titles equal to the name, `$schema` and integer `format`s are dropped.
+  - Parameter names, types, enums and required parameters are unchanged, and `describeTool` gives the full text.
+- When the list is not `all`, the server instructions also gain one sentence naming the listed toolsets and pointing the agent to `listTools` and `describeTool`.
+- Leave the server switched on rather than toggling it mid-chat. Changing the tool list invalidates the client's prompt cache.
+
+#### Tool groups: remove tools from the server
+
+Tool classes are grouped, and groups you don't need can be switched off with a launch argument. Unlike toolsets, a group that is switched off is gone from the server: `callTool` can't reach it either. `BrowserTools` (lifecycle, navigation, click, sendKeys) is always on.
 
 Groups: `actions`, `alerts`, `api`, `cookies`, `elements`, `files`, `frames`, `network`, `page-source`, `screenshots`, `script`, `select`, `system`, `wait`, `window`.
 
@@ -142,7 +192,7 @@ Groups: `actions`, `alerts`, `api`, `cookies`, `elements`, `files`, `frames`, `n
 "args": ["-jar", "/absolute/path/to/selenium-mcp.jar", "--selenium.mcp.exclude-tool-groups=api,network,cookies,alerts,select,files"]
 ```
 
-Or allow-list instead: `--selenium.mcp.tool-groups=elements,page-source,wait,script,screenshots`. The exclude example above takes the server from 123 tools to 82.
+Or allow-list instead: `--selenium.mcp.tool-groups=elements,page-source,wait,script,screenshots`. The exclude example above takes the server from 123 tools to 81.
 
 ### Running several browsers
 
@@ -209,7 +259,7 @@ Errors come back as the driver's one-line message (e.g. `Script error: javascrip
 | `back` / `forward` / `refresh` | Browser history navigation. |
 | `getCurrentUrl` | Returns the URL of the current page. |
 | `getTitle` | Returns the title of the current page. |
-| `getPageSource` | Returns the full HTML of the current page. |
+| `getPageSource` | Saves the full HTML of the current page to a file and returns its path (see [Whole-page results go to a file](#whole-page-results-go-to-a-file)). |
 | `click` | Clicks an element, located by strategy and value. |
 | `sendKeys` | Types text into an element, with an option to clear existing content first. |
 
@@ -219,12 +269,22 @@ Token-efficient, JSON-shaped alternatives to the raw HTML from `getPageSource` �
 
 | Tool | Description |
 |---|---|
-| `getPageScripts` | Every `<script>` on the page as a JSON array — `src` for external scripts, `content` for inline ones (truncated over 10,000 characters). No markup, no styles, no noise. |
-| `getPageStyles` | Every stylesheet as a JSON array — `href` for external `<link rel="stylesheet">`s, `content` for inline `<style>` tags (same truncation). |
-| `getPageElements` | The entire page as a compact JSON tree rooted at `<body>` — tag, notable attributes, each element's own text, and children — with `<script>`/`<style>`/comments stripped out entirely. Far cheaper for an agent to read than raw HTML. Depth-capped via `maxDepth` (default 20). |
-| `getPageElementsFiltered` | **The one to reach for once you know what you're looking for.** Finds *every* element matching a locator (not just the first) and returns each as JSON, with three optional context toggles: `includeAncestors` — the parent chain up to `<html>`, with `siblingIndex`/`siblingCount` on every node so you can build a locator that's actually unique (e.g. `div.container > form#login > input:nth-of-type(2)`) instead of hitting "multiple elements found"; `includeSiblings` — the other children of the same parent, e.g. a `<label>` right next to an `<input>`; `includeDescendants` — expand a match's own children, for when the locator targets a container rather than a leaf. Results are capped (`limit`, default 50) and the response always reports `totalMatches`/`returnedMatches`/`truncated`. |
+| `getPageScripts` | Every `<script>` on the page as a JSON array, saved to a file — `src` for external scripts, `content` for inline ones (truncated over 10,000 characters). No markup, no styles, no noise. |
+| `getPageStyles` | Every stylesheet as a JSON array, saved to a file — `href` for external `<link rel="stylesheet">`s, `content` for inline `<style>` tags (same truncation). |
+| `getPageElements` | **The tool for finding locators.** Given a locator, finds *every* matching element (not just the first) and returns each as JSON — tag, notable attributes and its own text, with `<script>`/`<style>`/comments left out. With no locator, returns the whole page as a tree from `<body>` instead (depth-capped via `maxDepth`, default 20). Three optional context toggles for matches: `includeAncestors` — the parent chain up to `<html>`, with `siblingIndex`/`siblingCount` on every node so you can build a locator that's actually unique (e.g. `div.container > form#login > input:nth-of-type(2)`) instead of hitting "multiple elements found"; `includeSiblings` — the other children of the same parent, e.g. a `<label>` right next to an `<input>`; `includeDescendants` — expand a match's own children, for when the locator targets a container rather than a leaf. Results are capped (`limit`, default 50) and the response always reports `totalMatches`/`returnedMatches`/`truncated`. |
 
 Example: `locatorType=xpath`, `locatorValue=//input`, `includeAncestors=true` returns one entry per `<input>` on the page, each annotated with exactly the ancestor path and sibling position needed to disambiguate it from every other `<input>`.
+
+#### Whole-page results go to a file
+
+`getPageSource`, `getPageScripts` and `getPageStyles` save their result to a file and return only its path, size and the page it came from. A whole page can run to hundreds of kilobytes, and anything a tool returns stays in the chat and is sent again on every later turn; an agent with file tools (Claude Code, Copilot agent mode and so on) searches the file for the part it needs instead.
+
+`getPageElements` answers directly up to 20,000 characters (about 5,000 tokens; change with `--selenium.mcp.inline-limit=<n>`), which a locator usually keeps it under. A larger result — the whole page of most real apps, or `//div` with descendants — goes to a file too, and the reply gives its path, `totalMatches`/`returnedMatches`/`truncated`, and how to narrow the query.
+
+- Files go to `.selenium-mcp/` in the server's working directory (usually the project the MCP client opened), which gets a `.gitignore` ignoring everything in it. If that folder can't be created, they go to `selenium-mcp/` in the temp directory. Choose the folder with `--selenium.mcp.output-dir=<path>`.
+- JSON is pretty-printed and HTML gets one tag per line, so a search hit is one element rather than the whole page.
+- Files are snapshots and aren't deleted by the server; delete the folder whenever you like.
+- For a client that can't read files on the machine running the server, `--selenium.mcp.page-output=inline` returns results in the tool result as before.
 
 ### Element queries (`ElementQueryTools`) — read-only
 
@@ -344,11 +404,24 @@ For waiting on in-flight network requests to settle (e.g. after a click that tri
 
 Built on Selenium 4's Chrome DevTools Protocol (CDP) support (`HasDevTools`/`NetworkInterceptor`). Not available on Firefox — every tool below returns an explanatory message instead of throwing if called on an unsupported browser.
 
+#### Every session's requests are logged to a file
+
+Network capture starts when a Chrome or Edge session opens, and `openBrowser`'s result says where the log goes: `.selenium-mcp/network/<started>_<session>.001.jsonl` (under `--selenium.mcp.output-dir`). Each request is one JSON line: `id`, `step`, `action`, `msAfterStep`, `method`, `url`, `status`, `durationMillis`, `mocked`, then headers and bodies. An agent with file tools can search it directly; `getNetworkLog` gives a one-line-per-request summary instead, and `getNetworkEntry` one request in full.
+
+- **Step tags.** Each request carries the step started before it, numbered as in `getWaitReport` (`step 4 = click By.id: submit`), and how long after that step finished it started (`msAfterStep`; empty if it started during the step). This shows which API calls an action set off, so the test gets the right wait and, if needed, a REST Assured check of the same call. A request that starts seconds after a step (polling, analytics) was probably not caused by it.
+- **Logs are kept** after the browser closes. When all logs together go over `--selenium.mcp.network-log-limit` (default `500MB`; e.g. `2GB`), the oldest files are deleted first. A log is split into parts of up to 50MB (`.001`, `.002`, …) so even a long-running session's oldest parts can go; the part being written is never deleted.
+- **Credentials are masked**: `Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie` header values are logged as `***`. `--selenium.mcp.network-log-mask-secrets=false` logs them as sent. Request bodies, such as a login form's, are logged as sent, so the folder is git-ignored.
+- Bodies over 20,000 characters are truncated, and binary bodies (images, fonts, uploads) are noted but not logged.
+- `launchDebugBrowser` debug browsers are captured like launched ones; disconnecting removes the interceptor, so a debug browser left running for a test isn't slowed by it. Browsers reached with `connectToBrowser` aren't captured automatically, since they may be your own browser or a running test's; call `startNetworkCapture`, or set `--selenium.mcp.network-capture-attached=true`.
+- `--selenium.mcp.network-capture=off` turns automatic capture off; `startNetworkCapture` still starts it, with a log file, for one session.
+- Capture routes every request through Selenium's interceptor, which adds a few milliseconds to each. It doesn't change what passes or fails, but if a page with very many requests gets slow, turn it off.
+
 | Tool | Description |
 |---|---|
-| `startNetworkCapture` / `stopNetworkCapture` | Start/stop passively recording network traffic (method, URL, headers, bodies, status, timing), optionally filtered by a URL regex. |
-| `getNetworkLog` | Read captured entries as JSON, optionally filtered by URL regex / method, most recent last. |
-| `clearNetworkLog` | Clear captured entries without stopping capture. |
+| `startNetworkCapture` / `stopNetworkCapture` | Start (or restart, with a URL regex filter) / pause capture. Capture usually starts by itself when the session opens. |
+| `getNetworkLog` | One line per captured request (id, step, method, status, duration, URL), filtered by URL regex, method, `status`, `step` or `sinceStep`; the most recent matches (default 50) in order, and the log file's path. |
+| `getNetworkEntry` | One request in full, by id: headers and bodies. |
+| `clearNetworkLog` | Clear the requests kept in memory without stopping capture. The log file keeps them. |
 | `waitForNetworkIdle` | Wait until there have been no in-flight HTTP requests for a continuous idle period — the "wait until all requests complete" custom wait, handy in place of a fixed sleep after an action that triggers XHR/fetch calls. |
 | `getPendingRequestCount` | Number of HTTP requests currently in flight. |
 | `mockResponse` / `clearMockResponses` | Stub out responses for requests matching a URL regex (status, headers, body) without hitting the real network — e.g. to fake a backend response in a UI test. |

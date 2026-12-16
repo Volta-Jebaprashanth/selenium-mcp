@@ -10,11 +10,13 @@ import org.openqa.selenium.remote.http.HttpMethod;
 import org.openqa.selenium.remote.http.HttpRequest;
 import org.openqa.selenium.remote.http.HttpResponse;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -142,6 +144,102 @@ class NetworkMonitorTest {
     }
 
     @Test
+    void aLimitReturnsTheNewestEntriesInOrder() {
+        monitor.startCapture(null);
+        for (int i = 1; i <= 5; i++) {
+            send(HttpMethod.GET, "https://app.example/" + i, req -> ok(""));
+        }
+
+        assertEquals(List.of("https://app.example/4", "https://app.example/5"),
+                monitor.getEntries(null, null, 2).stream().map(NetworkMonitor.NetworkEntry::url).toList());
+        assertEquals(List.of(1L, 2L, 3L, 4L, 5L),
+                monitor.getEntries(null, null, 0).stream().map(NetworkMonitor.NetworkEntry::id).toList());
+        assertEquals("https://app.example/3", monitor.getEntry(3).url());
+        assertEquals(null, monitor.getEntry(99));
+    }
+
+    @Test
+    void eachRequestIsTaggedWithTheStepBeforeItAndCanBeFilteredByIt() {
+        AtomicReference<AutoWaiter.Step> step = new AtomicReference<>(AutoWaiter.Step.NONE);
+        monitor.setStepSource(step::get);
+        monitor.startCapture(null);
+
+        send(HttpMethod.GET, "https://app.example/boot", req -> ok(""));
+        step.set(new AutoWaiter.Step(1, "click By.id: save", -1));
+        send(HttpMethod.POST, "https://app.example/api/save", req -> ok(""));
+        step.set(new AutoWaiter.Step(1, "click By.id: save", System.currentTimeMillis() - 2_000));
+        send(HttpMethod.GET, "https://app.example/api/poll", req -> ok(""));
+        step.set(new AutoWaiter.Step(2, "navigate https://app.example/next", -1));
+        send(HttpMethod.GET, "https://app.example/next", req -> new HttpResponse().setStatus(500));
+
+        List<NetworkMonitor.NetworkEntry> all = monitor.getEntries(NetworkMonitor.NetworkFilter.ALL);
+        NetworkMonitor.NetworkEntry boot = all.get(0);
+        assertEquals(0, boot.step());
+        assertEquals(null, boot.action());
+        assertEquals(null, boot.msAfterStep());
+        NetworkMonitor.NetworkEntry save = all.get(1);
+        assertEquals(1, save.step());
+        assertEquals("click By.id: save", save.action());
+        assertEquals(null, save.msAfterStep(), "started while the step ran");
+        assertTrue(all.get(2).msAfterStep() >= 2_000, String.valueOf(all.get(2).msAfterStep()));
+
+        assertEquals(2, monitor.getEntries(new NetworkMonitor.NetworkFilter(null, null, null, 1, null)).size());
+        assertEquals(3, monitor.getEntries(new NetworkMonitor.NetworkFilter(null, null, null, null, 1)).size());
+        assertEquals("https://app.example/next",
+                monitor.getEntries(new NetworkMonitor.NetworkFilter(null, null, 500, null, null)).getFirst().url());
+    }
+
+    @Test
+    void credentialHeadersAreMaskedUnlessTurnedOff() {
+        monitor.startCapture(null);
+        sendWithHeaders("https://app.example/api/me", Map.of("Authorization", "Bearer abc", "Accept", "*/*"),
+                new HttpResponse().setStatus(200).setHeader("Set-Cookie", "sid=1"));
+        monitor.setMaskSecrets(false);
+        sendWithHeaders("https://app.example/api/me", Map.of("Authorization", "Bearer abc"),
+                new HttpResponse().setStatus(200));
+
+        List<NetworkMonitor.NetworkEntry> entries = monitor.getEntries(NetworkMonitor.NetworkFilter.ALL);
+        assertEquals(NetworkMonitor.MASKED, header(entries.get(0).requestHeaders(), "Authorization"));
+        assertEquals("*/*", header(entries.get(0).requestHeaders(), "Accept"));
+        assertEquals(NetworkMonitor.MASKED, header(entries.get(0).responseHeaders(), "Set-Cookie"));
+        assertEquals("Bearer abc", header(entries.get(1).requestHeaders(), "Authorization"));
+    }
+
+    @Test
+    void binaryBodiesAreNotRecorded() {
+        assertEquals("[image/png body not recorded]", NetworkMonitor.body("image/png", () -> "\u0089PNG"));
+        assertEquals("{\"a\":1}", NetworkMonitor.body("application/json; charset=utf-8", () -> "{\"a\":1}"));
+        assertEquals("a=1", NetworkMonitor.body("application/x-www-form-urlencoded", () -> "a=1"));
+        assertEquals("plain", NetworkMonitor.body(null, () -> "plain"));
+    }
+
+    @Test
+    void theSinkGetsEveryEntryAndIsClosedWithTheMonitor() {
+        List<NetworkMonitor.NetworkEntry> received = new ArrayList<>();
+        AtomicInteger closed = new AtomicInteger();
+        monitor.startCapture(null);
+        monitor.setSink(new NetworkMonitor.Sink() {
+            @Override
+            public void accept(NetworkMonitor.NetworkEntry entry) {
+                received.add(entry);
+                throw new IllegalStateException("disk full");
+            }
+
+            @Override
+            public void close() {
+                closed.incrementAndGet();
+            }
+        });
+
+        HttpResponse response = send(HttpMethod.GET, "https://app.example/a", req -> ok("a"));
+        monitor.close();
+
+        assertEquals("a", response.contentAsString(), "a failing sink doesn't fail the request");
+        assertEquals(List.of("https://app.example/a"), received.stream().map(NetworkMonitor.NetworkEntry::url).toList());
+        assertEquals(1, closed.get());
+    }
+
+    @Test
     void inFlightRequestsAreCountedEvenWhenTheyFail() {
         monitor.armTracking();
         AtomicInteger pendingDuringRequest = new AtomicInteger(-1);
@@ -190,6 +288,17 @@ class NetworkMonitorTest {
             request.setContent(Contents.utf8String(body));
         }
         return filter.apply(network).execute(request);
+    }
+
+    private void sendWithHeaders(String url, Map<String, String> headers, HttpResponse response) {
+        HttpRequest request = new HttpRequest(HttpMethod.GET, url);
+        headers.forEach((name, value) -> request.addHeader(name, value));
+        filter.apply(req -> response).execute(request);
+    }
+
+    private static String header(Map<String, String> headers, String name) {
+        return headers.entrySet().stream().filter(e -> e.getKey().equalsIgnoreCase(name))
+                .map(Map.Entry::getValue).findFirst().orElse(null);
     }
 
     private static HttpResponse ok(String body) {

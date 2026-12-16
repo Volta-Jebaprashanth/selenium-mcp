@@ -4,6 +4,7 @@ import org.openqa.selenium.ElementClickInterceptedException;
 import org.openqa.selenium.WebDriverException;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import com.voltajeba.selenium.mcp.webdriver.AutoWaitSettings;
 import com.voltajeba.selenium.mcp.webdriver.BrowserOptions;
@@ -43,9 +44,27 @@ public class BrowserTools {
             + "Recommended: 300. Omitted: no animation wait. See setAutoWait.";
 
     private final BrowserSessions sessions;
+    private final PageSnapshotFiles snapshots;
+    private final NetworkLogFiles networkLogs;
 
-    public BrowserTools(BrowserSessions sessions) {
+    @Autowired
+    public BrowserTools(BrowserSessions sessions, PageSnapshotFiles snapshots, NetworkLogFiles networkLogs) {
         this.sessions = sessions;
+        this.snapshots = snapshots;
+        this.networkLogs = networkLogs;
+    }
+
+    /** Without automatic network capture: sessions are captured only once startNetworkCapture is called. */
+    public BrowserTools(BrowserSessions sessions, PageSnapshotFiles snapshots) {
+        this(sessions, snapshots, new NetworkLogFiles(snapshots, false, false, true, NetworkLogFiles.DEFAULT_LIMIT_BYTES));
+    }
+
+    /**
+     * With the default snapshot settings (page source to {@code .selenium-mcp} in the working directory) and
+     * no automatic network capture.
+     */
+    public BrowserTools(BrowserSessions sessions) {
+        this(sessions, new PageSnapshotFiles("file", ""));
     }
 
     @McpTool(description = "Open a browser window. Must be called before navigate. If a browser is already open, it is "
@@ -85,7 +104,8 @@ public class BrowserTools {
                     t.setAutoWait(waits);
                 });
                 return note + tools.getBrowserName() + " browser opened" + sessionSuffix(name) + "."
-                        + AutoWaitMessages.sessionOpened(tools);
+                        + AutoWaitMessages.sessionOpened(tools)
+                        + networkLogs.onSessionOpened(name, tools);
             } catch (IllegalArgumentException e) {
                 return note + ErrorMessages.of(e);
             } catch (Exception e) {
@@ -131,7 +151,8 @@ public class BrowserTools {
                 });
                 return note + "Connected to " + tools.getBrowserName() + " at " + tools.getDebuggerAddress() + sessionSuffix(name)
                         + " (current page: " + tools.getCurrentUrl() + "). closeBrowser will disconnect and leave it running."
-                        + AutoWaitMessages.sessionOpened(tools);
+                        + AutoWaitMessages.sessionOpened(tools)
+                        + networkLogs.onSessionOpened(name, tools);
             } catch (IllegalArgumentException | IllegalStateException e) {
                 return note + ErrorMessages.of(e);
             } catch (WebDriverException e) {
@@ -186,7 +207,8 @@ public class BrowserTools {
                     });
                     return note + "A browser was already listening on " + address + "; connected to "
                             + tools.getBrowserName() + " there" + sessionSuffix(name)
-                            + " (current page: " + tools.getCurrentUrl() + ")." + AutoWaitMessages.sessionOpened(tools);
+                            + " (current page: " + tools.getCurrentUrl() + ")." + AutoWaitMessages.sessionOpened(tools)
+                        + networkLogs.onDebugBrowserOpened(name, tools);
                 }
                 Tools tools = sessions.open(name, t -> {
                     t.launchDebugBrowser(browser, debugPort, userDataDir);
@@ -194,7 +216,8 @@ public class BrowserTools {
                 });
                 return note + "Launched " + tools.getBrowserName() + " with remote debugging on " + address
                         + sessionSuffix(name) + ". Test code can attach with debuggerAddress " + address
-                        + ". closeBrowser will disconnect and leave it running." + AutoWaitMessages.sessionOpened(tools);
+                        + ". closeBrowser will disconnect and leave it running." + AutoWaitMessages.sessionOpened(tools)
+                        + networkLogs.onDebugBrowserOpened(name, tools);
             } catch (IllegalArgumentException | IllegalStateException e) {
                 return note + ErrorMessages.of(e);
             } catch (WebDriverException e) {
@@ -375,7 +398,9 @@ public class BrowserTools {
         }
     }
 
-    @McpTool(description = "Get the full HTML page source of the currently open browser.")
+    @McpTool(description = "Save the full HTML source of the current page to a file - often hundreds of kilobytes, "
+            + "scripts and inline SVGs included." + PageSourceTools.SAVED_TO_FILE + " To find an element's locator, "
+            + "getPageElements with a locator is usually all you need.")
     public String getPageSource() {
         synchronized (sessions) {
             Tools tools = sessions.active();
@@ -383,7 +408,8 @@ public class BrowserTools {
                 return NO_BROWSER;
             }
             try {
-                return tools.getPageSource();
+                return snapshots.deliver(PageSnapshotFiles.Kind.PAGE_SOURCE, tools.getPageSource(), tools,
+                        sessions.label());
             } catch (Exception e) {
                 return sessions.label() + "Failed to get the page source: " + ErrorMessages.of(e);
             }

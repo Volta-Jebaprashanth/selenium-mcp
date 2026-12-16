@@ -57,6 +57,29 @@ class AutoWaiterTest {
     }
 
     @Test
+    void theCurrentStepIsRunningDuringAnActionAndRecordsWhenItEnded() {
+        assertEquals(AutoWaiter.Step.NONE, waiter.currentStep());
+        List<AutoWaiter.Step> during = new ArrayList<>();
+
+        waiter.run("click By.id: save", () -> during.add(waiter.currentStep()));
+        long ended = System.currentTimeMillis();
+
+        assertEquals(1, during.getFirst().number());
+        assertEquals("click By.id: save", during.getFirst().action());
+        assertTrue(during.getFirst().running());
+        AutoWaiter.Step after = waiter.currentStep();
+        assertEquals(1, after.number());
+        assertFalse(after.running());
+        assertTrue(after.endedAtMillis() <= ended);
+
+        assertThrows(IllegalStateException.class, () -> waiter.run("click By.id: broken", () -> {
+            throw new IllegalStateException("no such element");
+        }));
+        assertEquals("click By.id: broken", waiter.currentStep().action());
+        assertFalse(waiter.currentStep().running(), "a failed action still ends");
+    }
+
+    @Test
     void aCoveredClickIsRecordedEvenWithNoStrategy() {
         waiter.runCoverable("click By.id: save", () -> new ElementInteractor.Covered("div.loader", Duration.ofMillis(1200)));
 

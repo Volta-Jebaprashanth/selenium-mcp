@@ -11,6 +11,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -35,22 +36,24 @@ class PageSourceInspectorTest {
         when(js.executeScript(anyString(), eq(List.of(a, b)), eq(true), eq(false), eq(true), eq(5), eq(3), eq(true)))
                 .thenReturn("{\"totalMatches\":3}");
 
-        assertEquals("{\"totalMatches\":3}", inspector.getFilteredElements("css", "li", true, false, true, 5, 2));
+        assertEquals("{\"totalMatches\":3}", inspector.getElements("css", "li", true, false, true, 5, 2));
     }
 
     @Test
     void matchesWithinTheLimitAreAllPassedAndNotTruncated() {
         when(driver.findElements(By.id("x"))).thenReturn(List.of(a, b));
 
-        inspector.getFilteredElements(By.id("x"), false, true, false, 20, 2);
+        inspector.getElements(By.id("x"), false, true, false, 20, 2);
 
         verify(js).executeScript(anyString(), eq(List.of(a, b)), eq(false), eq(true), eq(false), eq(20), eq(2), eq(false));
     }
 
     @Test
-    void elementTreeDepthIsPassedToTheScript() {
-        when(js.executeScript(anyString(), eq(3))).thenReturn("{}");
+    void noLocatorAsksTheScriptForTheWholePageToTheGivenDepth() {
+        when(js.executeScript(anyString(), isNull(), eq(false), eq(true), eq(false), eq(3), eq(1), eq(false)))
+                .thenReturn("{}");
 
         assertEquals("{}", inspector.getElements(3));
+        assertEquals("{}", inspector.getElements((String) null, null, true, false, true, 3, 50));
     }
 }
