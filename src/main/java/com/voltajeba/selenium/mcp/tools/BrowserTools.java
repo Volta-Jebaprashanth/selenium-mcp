@@ -45,14 +45,24 @@ public class BrowserTools {
 
     private final BrowserSessions sessions;
     private final PageSnapshotFiles snapshots;
+    private final NetworkLogFiles networkLogs;
 
     @Autowired
-    public BrowserTools(BrowserSessions sessions, PageSnapshotFiles snapshots) {
+    public BrowserTools(BrowserSessions sessions, PageSnapshotFiles snapshots, NetworkLogFiles networkLogs) {
         this.sessions = sessions;
         this.snapshots = snapshots;
+        this.networkLogs = networkLogs;
     }
 
-    /** With the default snapshot settings: page source to {@code .selenium-mcp} in the working directory. */
+    /** Without automatic network capture: sessions are captured only once startNetworkCapture is called. */
+    public BrowserTools(BrowserSessions sessions, PageSnapshotFiles snapshots) {
+        this(sessions, snapshots, new NetworkLogFiles(snapshots, false, false, true, NetworkLogFiles.DEFAULT_LIMIT_BYTES));
+    }
+
+    /**
+     * With the default snapshot settings (page source to {@code .selenium-mcp} in the working directory) and
+     * no automatic network capture.
+     */
     public BrowserTools(BrowserSessions sessions) {
         this(sessions, new PageSnapshotFiles("file", ""));
     }
@@ -94,7 +104,8 @@ public class BrowserTools {
                     t.setAutoWait(waits);
                 });
                 return note + tools.getBrowserName() + " browser opened" + sessionSuffix(name) + "."
-                        + AutoWaitMessages.sessionOpened(tools);
+                        + AutoWaitMessages.sessionOpened(tools)
+                        + networkLogs.onSessionOpened(name, tools);
             } catch (IllegalArgumentException e) {
                 return note + ErrorMessages.of(e);
             } catch (Exception e) {
@@ -140,7 +151,8 @@ public class BrowserTools {
                 });
                 return note + "Connected to " + tools.getBrowserName() + " at " + tools.getDebuggerAddress() + sessionSuffix(name)
                         + " (current page: " + tools.getCurrentUrl() + "). closeBrowser will disconnect and leave it running."
-                        + AutoWaitMessages.sessionOpened(tools);
+                        + AutoWaitMessages.sessionOpened(tools)
+                        + networkLogs.onSessionOpened(name, tools);
             } catch (IllegalArgumentException | IllegalStateException e) {
                 return note + ErrorMessages.of(e);
             } catch (WebDriverException e) {
@@ -195,7 +207,8 @@ public class BrowserTools {
                     });
                     return note + "A browser was already listening on " + address + "; connected to "
                             + tools.getBrowserName() + " there" + sessionSuffix(name)
-                            + " (current page: " + tools.getCurrentUrl() + ")." + AutoWaitMessages.sessionOpened(tools);
+                            + " (current page: " + tools.getCurrentUrl() + ")." + AutoWaitMessages.sessionOpened(tools)
+                        + networkLogs.onDebugBrowserOpened(name, tools);
                 }
                 Tools tools = sessions.open(name, t -> {
                     t.launchDebugBrowser(browser, debugPort, userDataDir);
@@ -203,7 +216,8 @@ public class BrowserTools {
                 });
                 return note + "Launched " + tools.getBrowserName() + " with remote debugging on " + address
                         + sessionSuffix(name) + ". Test code can attach with debuggerAddress " + address
-                        + ". closeBrowser will disconnect and leave it running." + AutoWaitMessages.sessionOpened(tools);
+                        + ". closeBrowser will disconnect and leave it running." + AutoWaitMessages.sessionOpened(tools)
+                        + networkLogs.onDebugBrowserOpened(name, tools);
             } catch (IllegalArgumentException | IllegalStateException e) {
                 return note + ErrorMessages.of(e);
             } catch (WebDriverException e) {

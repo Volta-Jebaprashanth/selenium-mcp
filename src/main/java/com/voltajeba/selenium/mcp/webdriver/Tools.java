@@ -884,8 +884,55 @@ public class Tools {
         requireNetworkMonitor().clearLog();
     }
 
+    /**
+     * @return the newest {@code limit} captured entries matching the pattern and method, oldest first
+     */
     public java.util.List<NetworkMonitor.NetworkEntry> getNetworkLog(String urlPattern, String method, int limit) {
         return requireNetworkMonitor().getEntries(urlPattern, method, limit);
+    }
+
+    /**
+     * @return every captured entry still in memory that matches {@code filter}, oldest first
+     */
+    public java.util.List<NetworkMonitor.NetworkEntry> getNetworkLog(NetworkMonitor.NetworkFilter filter) {
+        return requireNetworkMonitor().getEntries(filter);
+    }
+
+    /**
+     * @return the captured entry with this id, or {@code null} if it is unknown or no longer in memory
+     */
+    public NetworkMonitor.NetworkEntry getNetworkEntry(long id) {
+        return requireNetworkMonitor().getEntry(id);
+    }
+
+    public boolean isNetworkCapturing() {
+        return requireNetworkMonitor().isCapturing();
+    }
+
+    /**
+     * Starts capturing every request, sending each entry to {@code sink} as well as keeping the newest in memory.
+     * {@code sink} is closed with the browser, or if capture can't start.
+     *
+     * @throws UnsupportedOperationException on a browser without Chrome DevTools (Firefox)
+     */
+    public void startNetworkLog(NetworkMonitor.Sink sink, boolean maskSecrets) {
+        NetworkMonitor monitor = requireNetworkMonitor();
+        monitor.setMaskSecrets(maskSecrets);
+        try {
+            monitor.startCapture(null);
+        } catch (RuntimeException e) {
+            monitor.stopCapture();
+            sink.close();
+            throw e;
+        }
+        monitor.setSink(sink);
+    }
+
+    /**
+     * @return where captured entries are also sent, or {@code null} if only kept in memory
+     */
+    public NetworkMonitor.Sink getNetworkLogSink() {
+        return requireNetworkMonitor().getSink();
     }
 
     public void mockResponse(String urlPattern, String method, int status, String contentType,
@@ -971,6 +1018,7 @@ public class Tools {
         this.pageSourceInspector = new PageSourceInspector(driver, locators);
         this.initScriptManager = new InitScriptManager(driver);
         this.autoWaiter = new AutoWaiter(driver);
+        this.networkMonitor.setStepSource(autoWaiter::currentStep);
     }
 
     private Navigator requireNavigator() {

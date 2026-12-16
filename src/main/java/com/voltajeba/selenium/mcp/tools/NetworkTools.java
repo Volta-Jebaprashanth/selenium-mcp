@@ -1,6 +1,7 @@
 package com.voltajeba.selenium.mcp.tools;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
@@ -8,8 +9,10 @@ import com.voltajeba.selenium.mcp.webdriver.ConsoleLogMonitor;
 import com.voltajeba.selenium.mcp.webdriver.NetworkMonitor;
 import com.voltajeba.selenium.mcp.webdriver.Tools;
 
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -25,19 +28,25 @@ import java.util.Map;
 @ToolGroup("network")
 public class NetworkTools {
 
-    private static final int DEFAULT_LOG_LIMIT = 100;
+    private static final int DEFAULT_LOG_LIMIT = 50;
     private static final long DEFAULT_IDLE_MILLIS = 500;
     private static final int DEFAULT_TIMEOUT_SECONDS = 30;
+    private static final int MAX_SUMMARY_URL = 200;
 
     private final BrowserSessions sessions;
+    private final NetworkLogFiles networkLogs;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper prettyMapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
-    public NetworkTools(BrowserSessions sessions) {
+    public NetworkTools(BrowserSessions sessions, NetworkLogFiles networkLogs) {
         this.sessions = sessions;
+        this.networkLogs = networkLogs;
     }
 
-    @McpTool(description = "Start capturing network traffic (method, URL, headers, bodies, status, timing) for the "
-            + "current page. Requires Chrome or Edge. Call getNetworkLog to read captured entries.")
+    @McpTool(description = "Start or restart network capture (method, URL, headers, bodies, status, timing) with an "
+            + "optional URL filter. Capture usually starts by itself when a Chrome/Edge browser opens; call this to "
+            + "narrow it, to resume after stopNetworkCapture, or for an attached browser. Requests are logged to a "
+            + "file in .selenium-mcp/network; getNetworkLog summarizes them. Requires Chrome or Edge.")
     public String startNetworkCapture(
             @McpToolParam(description = "Only capture requests whose URL matches this regex. Omit to capture everything.", required = false)
             String urlPattern) {
@@ -45,8 +54,9 @@ public class NetworkTools {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
-                tools.startNetworkCapture(urlPattern);
-                return "Network capture started" + (urlPattern != null && !urlPattern.isBlank() ? " for URLs matching: " + urlPattern : ".");
+                Path file = networkLogs.start(sessions.activeName(), tools, urlPattern);
+                return "Network capture started" + (urlPattern != null && !urlPattern.isBlank()
+                        ? " for URLs matching: " + urlPattern : "") + ". Requests are logged to " + file + ".";
             } catch (UnsupportedOperationException e) {
                 return sessions.label() + ErrorMessages.of(e);
             } catch (Exception e) {
@@ -55,37 +65,47 @@ public class NetworkTools {
         }
     }
 
-    @McpTool(description = "Stop capturing new network traffic. Already-captured entries remain available via getNetworkLog.")
+    @McpTool(description = "Pause network capture: new requests are not logged until startNetworkCapture. "
+            + "Already-captured entries stay available via getNetworkLog and the log file.")
     public String stopNetworkCapture() {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
                 tools.stopNetworkCapture();
-                return "Network capture stopped.";
+                return "Network capture stopped. Mocked and blocked requests are still logged.";
             } catch (Exception e) {
                 return sessions.label() + "Failed to stop network capture: " + ErrorMessages.of(e);
             }
         }
     }
 
-    @McpTool(description = "Get captured network requests/responses as a JSON array, most recent last. "
-            + "Each entry has method, url, requestHeaders, requestBody, status, responseHeaders, responseBody, "
-            + "durationMillis, and mocked. Bodies over ~20,000 characters are truncated.")
+    @McpTool(description = "Summarize captured requests, one line each: id, the step before it (as numbered in "
+            + "getWaitReport), method, status, duration and URL - no headers or bodies. Use it to find which requests "
+            + "an action set off, then getNetworkEntry for one request's headers and bodies. Returns the most recent "
+            + "matches in the order they happened, and the path of the session's full log file (JSON lines).")
     public String getNetworkLog(
             @McpToolParam(description = "Only return entries whose URL matches this regex. Omit for all.", required = false)
             String urlPattern,
             @McpToolParam(description = "Only return entries with this HTTP method (e.g. GET, POST). Omit for all.", required = false)
             String method,
-            @McpToolParam(description = "Max number of entries to return, most recent. Defaults to 100.", required = false)
-            Integer limit) {
+            @McpToolParam(description = "Max number of entries to return, most recent. Defaults to 50.", required = false)
+            Integer limit,
+            @McpToolParam(description = "Only return entries with this HTTP status, e.g. 500.", required = false)
+            Integer status,
+            @McpToolParam(description = "Only return requests that started during or after this step and before the next one.", required = false)
+            Integer step,
+            @McpToolParam(description = "Only return requests that started during or after this step, up to now.", required = false)
+            Integer sinceStep) {
         synchronized (sessions) {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
-                List<NetworkMonitor.NetworkEntry> entries =
-                        tools.getNetworkLog(urlPattern, method, limit == null ? DEFAULT_LOG_LIMIT : limit);
-                return toJson(entries.stream().map(this::toMap).toList());
+                List<NetworkMonitor.NetworkEntry> matching = tools.getNetworkLog(
+                        new NetworkMonitor.NetworkFilter(urlPattern, method, status, step, sinceStep));
+                List<NetworkMonitor.NetworkEntry> shown =
+                        NetworkMonitor.newest(matching, limit == null ? DEFAULT_LOG_LIMIT : limit);
+                return summarize(tools, matching.size(), shown);
             } catch (UnsupportedOperationException e) {
                 return sessions.label() + ErrorMessages.of(e);
             } catch (Exception e) {
@@ -94,7 +114,30 @@ public class NetworkTools {
         }
     }
 
-    @McpTool(description = "Clear the captured network log without stopping capture.")
+    @McpTool(description = "Get one captured request in full, by the id getNetworkLog shows: request and response "
+            + "headers and bodies (bodies over ~20,000 characters are truncated; credential headers are masked).")
+    public String getNetworkEntry(
+            @McpToolParam(description = "The request's id, as shown by getNetworkLog (e.g. 17 for #17).", required = true)
+            Long id) {
+        synchronized (sessions) {
+            Tools tools = sessions.active();
+            if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            if (id == null) return "Give the request's id, as shown by getNetworkLog.";
+            try {
+                NetworkMonitor.NetworkEntry entry = tools.getNetworkEntry(id);
+                if (entry == null) {
+                    Path file = networkLogs.logFile(tools);
+                    return sessions.label() + "No request #" + id + " in memory (the newest 500 are kept)."
+                            + (file == null ? "" : " Search the log files next to " + file + " for \"id\":" + id + ",");
+                }
+                return prettyMapper.writeValueAsString(entry.toMap());
+            } catch (Exception e) {
+                return sessions.label() + "Failed to read network entry: " + ErrorMessages.of(e);
+            }
+        }
+    }
+
+    @McpTool(description = "Clear the captured requests kept in memory, without stopping capture. The log file keeps them.")
     public String clearNetworkLog() {
         synchronized (sessions) {
             Tools tools = sessions.active();
@@ -106,6 +149,60 @@ public class NetworkTools {
                 return sessions.label() + "Failed to clear network log: " + ErrorMessages.of(e);
             }
         }
+    }
+
+    /**
+     * {@code #17 step 4 +3.2s  POST 201 182ms https://...}: one line per request, after a header that says
+     * how many matched and where the full log is.
+     */
+    private String summarize(Tools tools, int matching, List<NetworkMonitor.NetworkEntry> shown) {
+        StringBuilder sb = new StringBuilder(sessions.label());
+        if (matching == 0) {
+            sb.append("No captured requests match.");
+            if (!tools.isNetworkCapturing()) {
+                sb.append(" Network capture is off; call startNetworkCapture.");
+            }
+        } else {
+            sb.append(shown.size() == matching ? matching + " request(s)"
+                    : "The last " + shown.size() + " of " + matching + " matching requests");
+            sb.append(" (step = the last action started before the request; +time = how long after that action "
+                    + "finished it started; getNetworkEntry(id) gives headers and bodies):\n");
+            for (NetworkMonitor.NetworkEntry e : shown) {
+                sb.append('#').append(e.id()).append(' ').append(stepLabel(e)).append("  ")
+                        .append(e.method()).append(' ').append(e.status()).append(' ')
+                        .append(e.durationMillis()).append("ms ").append(shorten(e.url()))
+                        .append(e.mocked() ? " (mocked/blocked)" : "").append('\n');
+            }
+            int lastStep = -1;
+            for (NetworkMonitor.NetworkEntry e : shown) {
+                if (e.step() != lastStep && e.action() != null) {
+                    sb.append(lastStep == -1 ? "Steps: " : "; ").append(e.step()).append(" = ").append(e.action());
+                    lastStep = e.step();
+                }
+            }
+            if (lastStep != -1) {
+                sb.append('\n');
+            }
+        }
+        Path file = networkLogs.logFile(tools);
+        if (file != null) {
+            sb.append(matching == 0 ? " " : "").append("Full log of this session: ").append(file).append('.');
+        }
+        return sb.toString().stripTrailing();
+    }
+
+    private static String stepLabel(NetworkMonitor.NetworkEntry e) {
+        if (e.step() == 0) {
+            return "before step 1";
+        }
+        if (e.msAfterStep() == null) {
+            return "step " + e.step();
+        }
+        return "step " + e.step() + String.format(Locale.ROOT, " +%.1fs", e.msAfterStep() / 1000.0);
+    }
+
+    private static String shorten(String url) {
+        return url.length() <= MAX_SUMMARY_URL ? url : url.substring(0, MAX_SUMMARY_URL) + "...";
     }
 
     @McpTool(description = "Wait until there have been no in-flight HTTP requests for a continuous idle period, "
@@ -356,21 +453,6 @@ public class NetworkTools {
                 return sessions.label() + "Failed to clear console log: " + ErrorMessages.of(e);
             }
         }
-    }
-
-    private Map<String, Object> toMap(NetworkMonitor.NetworkEntry entry) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("timestamp", entry.timestamp().toString());
-        map.put("method", entry.method());
-        map.put("url", entry.url());
-        map.put("requestHeaders", entry.requestHeaders());
-        map.put("requestBody", entry.requestBody());
-        map.put("status", entry.status());
-        map.put("responseHeaders", entry.responseHeaders());
-        map.put("responseBody", entry.responseBody());
-        map.put("durationMillis", entry.durationMillis());
-        map.put("mocked", entry.mocked());
-        return map;
     }
 
     private Map<String, Object> toMap(ConsoleLogMonitor.ConsoleLogEntry entry) {

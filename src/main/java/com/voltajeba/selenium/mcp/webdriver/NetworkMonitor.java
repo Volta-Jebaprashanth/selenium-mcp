@@ -19,11 +19,14 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -34,6 +37,12 @@ import java.util.stream.Collectors;
  * for the lifetime of the session; it handles blocking, mocking, and passive capture in one pass
  * so all three features can be combined.
  * <p>
+ * Each captured request is tagged with the step that came before it ({@link AutoWaiter.Step}), so a
+ * request can be traced to the action that set it off. The newest {@value #MAX_ENTRIES} entries are
+ * kept in memory; a {@link Sink} receives every one, e.g. to write a log file that keeps them all.
+ * Credential headers are masked unless {@link #setMaskSecrets} turns that off, and binary bodies are
+ * left out.
+ * <p>
  * Only available for drivers that implement {@link HasDevTools} (Chrome and Edge, via CDP).
  * Firefox is not supported and every entry point throws {@link UnsupportedOperationException}.
  */
@@ -41,6 +50,11 @@ public class NetworkMonitor {
 
     private static final int MAX_ENTRIES = 500;
     private static final int MAX_BODY_CHARS = 20_000;
+    static final String MASKED = "***";
+    private static final Set<String> SECRET_HEADERS =
+            Set.of("authorization", "proxy-authorization", "cookie", "set-cookie");
+    private static final Pattern TEXT_TYPE =
+            Pattern.compile("text/|json|xml|javascript|ecmascript|x-www-form-urlencoded|graphql|html");
 
     private final WebDriver driver;
     private final Deque<NetworkEntry> entries = new ArrayDeque<>();
@@ -48,11 +62,15 @@ public class NetworkMonitor {
     private final List<Pattern> blockedPatterns = new CopyOnWriteArrayList<>();
     private final AtomicInteger pendingRequests = new AtomicInteger();
     private final AtomicLong lastActivityMillis = new AtomicLong(System.currentTimeMillis());
+    private final AtomicLong nextId = new AtomicLong(1);
 
     private final Function<Filter, ? extends AutoCloseable> interceptorFactory;
     private AutoCloseable interceptor;
     private volatile boolean capturing;
     private volatile Pattern captureFilter;
+    private volatile boolean maskSecrets = true;
+    private volatile Supplier<AutoWaiter.Step> stepSource = () -> AutoWaiter.Step.NONE;
+    private volatile Sink sink;
 
     public NetworkMonitor(WebDriver driver) {
         this(driver, filter -> new NetworkInterceptor(driver, filter));
@@ -67,11 +85,58 @@ public class NetworkMonitor {
         this.interceptorFactory = interceptorFactory;
     }
 
+    /**
+     * One captured request.
+     *
+     * @param id          sequential within the session, starting at 1
+     * @param step        the step started before the request, as numbered in the wait report; 0 if none
+     * @param action      that step's action, or {@code null} if none
+     * @param msAfterStep how long after that step finished the request started, or {@code null} if it
+     *                    started while the step was still running (or before any step)
+     */
     public record NetworkEntry(
-            Instant timestamp, String method, String url,
+            long id, Instant timestamp, int step, String action, Long msAfterStep,
+            String method, String url,
             Map<String, String> requestHeaders, String requestBody,
             int status, Map<String, String> responseHeaders, String responseBody,
             long durationMillis, boolean mocked) {
+
+        /** The entry as plain values, ordered so the short fields come before headers and bodies. */
+        public Map<String, Object> toMap() {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("id", id);
+            map.put("timestamp", timestamp.toString());
+            map.put("step", step);
+            map.put("action", action);
+            map.put("msAfterStep", msAfterStep);
+            map.put("method", method);
+            map.put("url", url);
+            map.put("status", status);
+            map.put("durationMillis", durationMillis);
+            map.put("mocked", mocked);
+            map.put("requestHeaders", requestHeaders);
+            map.put("requestBody", requestBody);
+            map.put("responseHeaders", responseHeaders);
+            map.put("responseBody", responseBody);
+            return map;
+        }
+    }
+
+    /**
+     * Which entries to return; every field is optional.
+     *
+     * @param sinceStep entries tagged with this step or a later one
+     */
+    public record NetworkFilter(String urlPattern, String method, Integer status, Integer step, Integer sinceStep) {
+        public static final NetworkFilter ALL = new NetworkFilter(null, null, null, null, null);
+    }
+
+    /** Receives every recorded entry, on the thread that recorded it; closed with the monitor. */
+    public interface Sink extends AutoCloseable {
+        void accept(NetworkEntry entry);
+
+        @Override
+        void close();
     }
 
     private record MockRule(
@@ -96,17 +161,71 @@ public class NetworkMonitor {
         this.capturing = false;
     }
 
+    public boolean isCapturing() {
+        return capturing;
+    }
+
+    /** Whether {@code Authorization}, {@code Cookie} and similar headers are recorded as {@value #MASKED}. On by default. */
+    public void setMaskSecrets(boolean maskSecrets) {
+        this.maskSecrets = maskSecrets;
+    }
+
+    /** Where entries get the step they are tagged with; {@link Tools} wires in its {@link AutoWaiter}. */
+    public void setStepSource(Supplier<AutoWaiter.Step> stepSource) {
+        this.stepSource = stepSource;
+    }
+
+    /** Sends every entry recorded from now on to {@code sink} too, closing any previous one. */
+    public void setSink(Sink sink) {
+        Sink previous = this.sink;
+        this.sink = sink;
+        if (previous != null && previous != sink) {
+            previous.close();
+        }
+    }
+
+    public Sink getSink() {
+        return sink;
+    }
+
     public synchronized void clearLog() {
         entries.clear();
     }
 
-    public synchronized List<NetworkEntry> getEntries(String urlPattern, String method, int limit) {
-        Pattern p = (urlPattern == null || urlPattern.isBlank()) ? null : Pattern.compile(urlPattern);
+    /**
+     * @return the newest {@code limit} entries (all of them if {@code limit <= 0}) matching the pattern and
+     * method, oldest first
+     */
+    public List<NetworkEntry> getEntries(String urlPattern, String method, int limit) {
+        return newest(getEntries(new NetworkFilter(urlPattern, method, null, null, null)), limit);
+    }
+
+    /**
+     * @return every entry still in memory that matches {@code filter}, oldest first
+     */
+    public synchronized List<NetworkEntry> getEntries(NetworkFilter filter) {
+        Pattern p = (filter.urlPattern() == null || filter.urlPattern().isBlank())
+                ? null : Pattern.compile(filter.urlPattern());
+        String method = filter.method();
         return entries.stream()
                 .filter(e -> p == null || p.matcher(e.url()).find())
                 .filter(e -> method == null || method.isBlank() || e.method().equalsIgnoreCase(method))
-                .limit(limit <= 0 ? MAX_ENTRIES : limit)
+                .filter(e -> filter.status() == null || e.status() == filter.status())
+                .filter(e -> filter.step() == null || e.step() == filter.step())
+                .filter(e -> filter.sinceStep() == null || e.step() >= filter.sinceStep())
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * @return the entry with this id, or {@code null} if there is none or it has dropped out of memory
+     */
+    public synchronized NetworkEntry getEntry(long id) {
+        return entries.stream().filter(e -> e.id() == id).findFirst().orElse(null);
+    }
+
+    /** The newest {@code limit} of {@code list} (all of it if {@code limit <= 0}), keeping their order. */
+    public static <T> List<T> newest(List<T> list, int limit) {
+        return limit <= 0 || list.size() <= limit ? list : list.subList(list.size() - limit, list.size());
     }
 
     // -- mocking / blocking --
@@ -227,6 +346,7 @@ public class NetworkMonitor {
                 interceptor = null;
             }
         }
+        setSink(null);
         entries.clear();
         mockRules.clear();
         blockedPatterns.clear();
@@ -261,6 +381,8 @@ public class NetworkMonitor {
 
     private HttpResponse handle(HttpRequest req, HttpHandler next) {
         String url = req.getUri();
+        AutoWaiter.Step step = stepSource.get();
+        long start = System.currentTimeMillis();
 
         Pattern blocked = blockedPatterns.stream().filter(p -> p.matcher(url).find()).findFirst().orElse(null);
         if (blocked != null) {
@@ -268,7 +390,7 @@ public class NetworkMonitor {
                     .setStatus(403)
                     .setContent(Contents.utf8String("Blocked by selenium-mcp (pattern: " + blocked.pattern() + ")"));
             lastActivityMillis.set(System.currentTimeMillis());
-            record(req, blockedResponse, 0, true);
+            record(req, blockedResponse, step, start, 0, true);
             return blockedResponse;
         }
 
@@ -287,18 +409,17 @@ public class NetworkMonitor {
             }
             mockResponse.setContent(Contents.utf8String(mock.body() == null ? "" : mock.body()));
             lastActivityMillis.set(System.currentTimeMillis());
-            record(req, mockResponse, 0, true);
+            record(req, mockResponse, step, start, 0, true);
             return mockResponse;
         }
 
         pendingRequests.incrementAndGet();
-        lastActivityMillis.set(System.currentTimeMillis());
-        long start = System.currentTimeMillis();
+        lastActivityMillis.set(start);
         try {
             HttpResponse res = next.execute(req);
             long duration = System.currentTimeMillis() - start;
             if (capturing && (captureFilter == null || captureFilter.matcher(url).find())) {
-                record(req, res, duration, false);
+                record(req, res, step, start, duration, false);
             }
             return res;
         } finally {
@@ -307,37 +428,55 @@ public class NetworkMonitor {
         }
     }
 
-    private synchronized void record(HttpRequest req, HttpResponse res, long durationMillis, boolean mocked) {
+    private void record(HttpRequest req, HttpResponse res, AutoWaiter.Step step, long startMillis,
+                        long durationMillis, boolean mocked) {
         Map<String, String> reqHeaders = headerMap(req.getHeaderNames(), req::getHeader);
         Map<String, String> resHeaders = headerMap(res.getHeaderNames(), res::getHeader);
-        String reqBody = truncate(safeBody(() -> req.contentAsString()));
-        String resBody = truncate(safeBody(() -> res.contentAsString()));
+        String reqBody = body(req.getHeader("Content-Type"), req::contentAsString);
+        String resBody = body(res.getHeader("Content-Type"), res::contentAsString);
+        Long msAfterStep = step.number() == 0 || step.running() ? null : Math.max(0, startMillis - step.endedAtMillis());
 
-        entries.addLast(new NetworkEntry(Instant.now(), req.getMethod().name(), req.getUri(),
-                reqHeaders, reqBody, res.getStatus(), resHeaders, resBody, durationMillis, mocked));
-        while (entries.size() > MAX_ENTRIES) {
-            entries.removeFirst();
+        NetworkEntry entry = new NetworkEntry(nextId.getAndIncrement(), Instant.ofEpochMilli(startMillis),
+                step.number(), step.action(), msAfterStep, req.getMethod().name(), req.getUri(),
+                reqHeaders, reqBody, res.getStatus(), resHeaders, resBody, durationMillis, mocked);
+        synchronized (this) {
+            entries.addLast(entry);
+            while (entries.size() > MAX_ENTRIES) {
+                entries.removeFirst();
+            }
+        }
+        Sink target = sink;
+        if (target != null) {
+            try {
+                target.accept(entry);
+            } catch (RuntimeException ignored) {
+                // a failing log must never fail the browser's request
+            }
         }
     }
 
-    private Map<String, String> headerMap(Iterable<String> names, java.util.function.Function<String, String> getter) {
+    private Map<String, String> headerMap(Iterable<String> names, Function<String, String> getter) {
         Map<String, String> map = new LinkedHashMap<>();
-        names.forEach(name -> map.put(name, getter.apply(name)));
+        names.forEach(name -> map.put(name,
+                maskSecrets && SECRET_HEADERS.contains(name.toLowerCase(Locale.ROOT)) ? MASKED : getter.apply(name)));
         return map;
     }
 
-    private String safeBody(java.util.function.Supplier<String> supplier) {
+    /** The body as text, truncated; for a binary content type only a note, since its text would be noise. */
+    static String body(String contentType, Supplier<String> content) {
+        if (contentType != null && !contentType.isBlank()
+                && !TEXT_TYPE.matcher(contentType.toLowerCase(Locale.ROOT)).find()) {
+            return "[" + contentType.strip() + " body not recorded]";
+        }
+        String text;
         try {
-            return supplier.get();
+            text = content.get();
         } catch (Exception e) {
             return "";
         }
-    }
-
-    private String truncate(String body) {
-        if (body == null) {
+        if (text == null) {
             return "";
         }
-        return body.length() > MAX_BODY_CHARS ? body.substring(0, MAX_BODY_CHARS) + "...[truncated]" : body;
+        return text.length() > MAX_BODY_CHARS ? text.substring(0, MAX_BODY_CHARS) + "...[truncated]" : text;
     }
 }

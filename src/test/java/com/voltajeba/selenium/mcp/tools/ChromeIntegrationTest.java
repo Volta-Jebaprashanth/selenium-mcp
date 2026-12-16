@@ -191,6 +191,42 @@ class ChromeIntegrationTest {
         tools.stopNetworkCapture();
     }
 
+    /** Capture starts with the session, tags requests with the step before them, and its log outlives the browser. */
+    @Test
+    void aNewSessionLogsItsRequestsToAFileThatOutlivesIt(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        PageSnapshotFiles files = new PageSnapshotFiles("file", dir.toString());
+        NetworkLogFiles logs = new NetworkLogFiles(files, true, false, true, NetworkLogFiles.DEFAULT_LIMIT_BYTES);
+        BrowserTools browser = new BrowserTools(sessions, files, logs);
+        NetworkTools network = new NetworkTools(sessions, logs);
+
+        String opened = browser.openBrowser("chrome", true, false, "800x600", null, null, null, null, "netlog");
+        try {
+            assertTrue(opened.contains("Network capture is on: requests are logged to " + dir), opened);
+            browser.navigate(baseUrl + "/api/orders");
+
+            String summary = "";
+            for (int i = 0; i < 50 && !summary.contains("/api/orders"); i++) {
+                Thread.sleep(100);
+                summary = network.getNetworkLog("/api/orders", null, null, null, 1, null);
+            }
+            assertTrue(summary.contains("step 1  GET 200") && summary.contains("1 = navigate " + baseUrl + "/api/orders"),
+                    summary);
+            String entry = network.getNetworkEntry(1L);
+            assertTrue(entry.contains("\"responseBody\" : \"{\\\"ok\\\":true}\""), entry);
+        } finally {
+            browser.closeBrowser("netlog", null);
+        }
+
+        java.nio.file.Path file;
+        try (java.util.stream.Stream<java.nio.file.Path> listing = java.nio.file.Files.list(dir.resolve("network"))) {
+            file = listing.findFirst().orElseThrow();
+        }
+        String logged = java.nio.file.Files.readString(file);
+        assertTrue(file.getFileName().toString().endsWith("_netlog.001.jsonl"), file.toString());
+        assertTrue(logged.contains("\"step\":1,\"action\":\"navigate " + baseUrl + "/api/orders\""), logged);
+    }
+
     @Test
     void networkMocksAndBlocksApplyToPageRequests() {
         tools.mockResponse("/api/mocked", "GET", 418, "application/json", "{\"mocked\":true}", null);

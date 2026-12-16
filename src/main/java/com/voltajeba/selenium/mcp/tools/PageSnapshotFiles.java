@@ -221,6 +221,11 @@ public class PageSnapshotFiles {
         }
     }
 
+    /** The output directory, for other files the server keeps there (network logs); see {@link #directory()}. */
+    synchronized Path outputDirectory() throws IOException {
+        return directory();
+    }
+
     /**
      * The output directory, created with its {@code .gitignore} on first use. If the default one can't be
      * created (the client started the server in a read-only folder), falls back to the temp directory; a

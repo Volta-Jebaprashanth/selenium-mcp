@@ -144,7 +144,7 @@ Every tool's schema costs the client tokens, and some clients (GitHub Copilot in
 "args": ["-y", "@voltajeba/selenium-mcp", "--toolsets", "core"]
 ```
 
-With `core`, the client sees 25 tools instead of 122, at under 15% of the full list's size (about 3.6K tokens instead of 24K): the 22 tools a locator-and-wait session uses on almost every step, plus the gateway:
+With `core`, the client sees 25 tools instead of 123, at under 15% of the full list's size (about 3.6K tokens instead of 24K): the 22 tools a locator-and-wait session uses on almost every step, plus the gateway:
 
 | Gateway tool | Does |
 | --- | --- |
@@ -160,7 +160,7 @@ A typical sequence is `listTools("frames")` → `describeTool("switchToFrameByNa
 | `navigation` (15) | back, forward, refresh, getTitle, openNewTab, closeCurrentWindow, getWindowHandle, getWindowHandles, switchToWindow, getWindowSize, setWindowSize, setWindowPosition, maximizeWindow, minimizeWindow, fullscreenWindow |
 | `inspect` (14) | getAttribute, getCssValue, getTagName, getElementLocation, getElementSize, getElementsText, countElements, isClickable, isDisplayed, isEnabled, isSelected, getPageSource, getPageScripts, getPageStyles |
 | `actions` (12) | doubleClick, rightClick, hover, clickAndHold, releaseClick, dragAndDrop, dragAndDropByOffset, scrollBy, scrollIntoView, scrollToBottom, scrollToTop, uploadFile |
-| `network` (12) | startNetworkCapture, stopNetworkCapture, getNetworkLog, clearNetworkLog, blockRequests, clearBlockedRequests, mockResponse, clearMockResponses, setNetworkConditions, getNetworkConditions, clearNetworkConditions, setBasicAuthCredentials |
+| `network` (13) | startNetworkCapture, stopNetworkCapture, getNetworkLog, getNetworkEntry, clearNetworkLog, blockRequests, clearBlockedRequests, mockResponse, clearMockResponses, setNetworkConditions, getNetworkConditions, clearNetworkConditions, setBasicAuthCredentials |
 | `waits` (12) | waitForPresent, waitForAttributeToBe, waitForElementCount, waitForJsCondition, waitForNumberOfWindowsToBe, waitForPageLoad, waitForTextPresent, waitForTitleContains, waitForUrlContains, waitForNetworkIdle, getPendingRequestCount, getAutoWait |
 | `select` (6) | selectByIndex, selectByValue, selectByVisibleText, deselectAllOptions, isMultipleSelect, getSelectedOptionsText |
 | `scripts` (6) | executeScript, addInitScript, removeInitScript, startConsoleCapture, getConsoleLogs, clearConsoleLogs |
@@ -192,7 +192,7 @@ Groups: `actions`, `alerts`, `api`, `cookies`, `elements`, `files`, `frames`, `n
 "args": ["-jar", "/absolute/path/to/selenium-mcp.jar", "--selenium.mcp.exclude-tool-groups=api,network,cookies,alerts,select,files"]
 ```
 
-Or allow-list instead: `--selenium.mcp.tool-groups=elements,page-source,wait,script,screenshots`. The exclude example above takes the server from 122 tools to 81.
+Or allow-list instead: `--selenium.mcp.tool-groups=elements,page-source,wait,script,screenshots`. The exclude example above takes the server from 123 tools to 81.
 
 ### Running several browsers
 
@@ -233,7 +233,7 @@ The server's instructions, sent to the client on connect, tell the agent about t
 
 ## Available tools
 
-For the full searchable tool surface (122 tools across 16 categories) with parameters and examples, see the [MCP Tools Reference](https://selenium-mcp.voltajeba.com/docs/tools) on the docs site. Summary by category below.
+For the full searchable tool surface (123 tools across 16 categories) with parameters and examples, see the [MCP Tools Reference](https://selenium-mcp.voltajeba.com/docs/tools) on the docs site. Summary by category below.
 
 Locator strategies accepted throughout: `id`, `name`, `css`/`cssSelector`, `xpath`, `className`/`class`, `linkText`, `partialLinkText`, `tagName`/`tag`, `text`, `partialText`.
 
@@ -404,11 +404,24 @@ For waiting on in-flight network requests to settle (e.g. after a click that tri
 
 Built on Selenium 4's Chrome DevTools Protocol (CDP) support (`HasDevTools`/`NetworkInterceptor`). Not available on Firefox — every tool below returns an explanatory message instead of throwing if called on an unsupported browser.
 
+#### Every session's requests are logged to a file
+
+Network capture starts when a Chrome or Edge session opens, and `openBrowser`'s result says where the log goes: `.selenium-mcp/network/<started>_<session>.001.jsonl` (under `--selenium.mcp.output-dir`). Each request is one JSON line: `id`, `step`, `action`, `msAfterStep`, `method`, `url`, `status`, `durationMillis`, `mocked`, then headers and bodies. An agent with file tools can search it directly; `getNetworkLog` gives a one-line-per-request summary instead, and `getNetworkEntry` one request in full.
+
+- **Step tags.** Each request carries the step started before it, numbered as in `getWaitReport` (`step 4 = click By.id: submit`), and how long after that step finished it started (`msAfterStep`; empty if it started during the step). This shows which API calls an action set off, so the test gets the right wait and, if needed, a REST Assured check of the same call. A request that starts seconds after a step (polling, analytics) was probably not caused by it.
+- **Logs are kept** after the browser closes. When all logs together go over `--selenium.mcp.network-log-limit` (default `500MB`; e.g. `2GB`), the oldest files are deleted first. A log is split into parts of up to 50MB (`.001`, `.002`, …) so even a long-running session's oldest parts can go; the part being written is never deleted.
+- **Credentials are masked**: `Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie` header values are logged as `***`. `--selenium.mcp.network-log-mask-secrets=false` logs them as sent. Request bodies, such as a login form's, are logged as sent, so the folder is git-ignored.
+- Bodies over 20,000 characters are truncated, and binary bodies (images, fonts, uploads) are noted but not logged.
+- `launchDebugBrowser` debug browsers are captured like launched ones; disconnecting removes the interceptor, so a debug browser left running for a test isn't slowed by it. Browsers reached with `connectToBrowser` aren't captured automatically, since they may be your own browser or a running test's; call `startNetworkCapture`, or set `--selenium.mcp.network-capture-attached=true`.
+- `--selenium.mcp.network-capture=off` turns automatic capture off; `startNetworkCapture` still starts it, with a log file, for one session.
+- Capture routes every request through Selenium's interceptor, which adds a few milliseconds to each. It doesn't change what passes or fails, but if a page with very many requests gets slow, turn it off.
+
 | Tool | Description |
 |---|---|
-| `startNetworkCapture` / `stopNetworkCapture` | Start/stop passively recording network traffic (method, URL, headers, bodies, status, timing), optionally filtered by a URL regex. |
-| `getNetworkLog` | Read captured entries as JSON, optionally filtered by URL regex / method, most recent last. |
-| `clearNetworkLog` | Clear captured entries without stopping capture. |
+| `startNetworkCapture` / `stopNetworkCapture` | Start (or restart, with a URL regex filter) / pause capture. Capture usually starts by itself when the session opens. |
+| `getNetworkLog` | One line per captured request (id, step, method, status, duration, URL), filtered by URL regex, method, `status`, `step` or `sinceStep`; the most recent matches (default 50) in order, and the log file's path. |
+| `getNetworkEntry` | One request in full, by id: headers and bodies. |
+| `clearNetworkLog` | Clear the requests kept in memory without stopping capture. The log file keeps them. |
 | `waitForNetworkIdle` | Wait until there have been no in-flight HTTP requests for a continuous idle period — the "wait until all requests complete" custom wait, handy in place of a fixed sleep after an action that triggers XHR/fetch calls. |
 | `getPendingRequestCount` | Number of HTTP requests currently in flight. |
 | `mockResponse` / `clearMockResponses` | Stub out responses for requests matching a URL regex (status, headers, body) without hitting the real network — e.g. to fake a backend response in a UI test. |

@@ -44,7 +44,7 @@ public final class Toolsets {
                 "doubleClick", "rightClick", "hover", "clickAndHold", "releaseClick", "dragAndDrop",
                 "dragAndDropByOffset", "scrollBy", "scrollIntoView", "scrollToBottom", "scrollToTop", "uploadFile");
         add("network", "capture, block and mock requests, throttle the network, HTTP Basic auth (Chrome/Edge)",
-                "startNetworkCapture", "stopNetworkCapture", "getNetworkLog", "clearNetworkLog", "blockRequests",
+                "startNetworkCapture", "stopNetworkCapture", "getNetworkLog", "getNetworkEntry", "clearNetworkLog", "blockRequests",
                 "clearBlockedRequests", "mockResponse", "clearMockResponses", "setNetworkConditions",
                 "getNetworkConditions", "clearNetworkConditions", "setBasicAuthCredentials");
         add("waits", "the explicit waits beyond visible/invisible/clickable, network idle, and the session's wait settings",
