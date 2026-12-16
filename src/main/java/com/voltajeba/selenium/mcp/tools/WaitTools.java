@@ -27,7 +27,7 @@ import java.util.List;
 public class WaitTools {
 
     private static final String LOCATOR_TYPE_DESC =
-            "Locator strategy: id, name, css, xpath, className, linkText, partialLinkText, tagName, text (exact visible text, e.g. Create Put), or partialText (visible text contains)";
+            ElementMatch.LOCATOR_TYPE_DESC;
     private static final int DEFAULT_TIMEOUT_SECONDS = 10;
 
     private final BrowserSessions sessions;

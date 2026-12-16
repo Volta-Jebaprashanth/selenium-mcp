@@ -137,9 +137,9 @@ Every item below was checked against the code at `877fb05`. The causes the items
 
 **Suggested order.** It follows the dependencies:
 
-1. P1 items 1–3. They are independent and touch only the wait path.
-2. Modal detection, then `getPageElements`, then duplicate matches. These share one page script.
-3. `LocatorSuggester`, then the `label` strategy, then the Java line, then the outline view.
+1. P1 items 1–3. They are independent and touch only the wait path. **Done.**
+2. Modal detection, then `getPageElements`, then duplicate matches. These share one page script. **Done.**
+3. `LocatorSuggester`, then the `label` strategy, then the Java line, then the outline view. **Suggester and `label` done.**
 4. Toasts, then the covering-element names.
 5. Everything else.
 
@@ -234,7 +234,20 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
 
 ## P2: find locators faster, and catch more of what a test asserts
 
-- [ ] **Search by text, `title`, `alt`, `aria-label` and `placeholder`, and give each match a locator.** *(Run 1)*
+- [x] **Search by text, `title`, `alt`, `aria-label` and `placeholder`, and give each match a locator.** *(Run 1)* **Done, without a new tool.**
+  - **`label` strategy:** `Locators.byLabel` uses the XPath 1.0 union below, with `normalize-space()` on the attributes too, and reports itself as `By.label: X`.
+  - **`webdriver/LocatorSuggester`:** `SUGGEST_FN` is a reporting script that needs `MODAL_FN`. `modalScope()` moved there from `MatchInspector`.
+    - Candidates, in order: `id`, `name`, `data-testid`, `tag[aria-label|title|alt|placeholder]`, a submit `<input>`'s `value`, `tag` plus up to 2 stable classes, then `//tag[normalize-space()=…]`.
+    - If none is unique, each is scoped to the nearest ancestor with a unique id, then to the open dialog. If still none is unique, the candidate with the fewest matches is used.
+    - Generated ids and classes (`:r1:`, `css-…`, 4+ digits, mixed hash suffixes) and state classes are skipped.
+    - Matches are counted with `querySelectorAll`/`document.evaluate`, for every element in one script call.
+  - **`getPageElements`:** each match gets `by` (Java source). When no unique locator was found, it also gets `byMatches` and, if the element isn't the first match, `byIndex`.
+  - **Strategy description:** the copied strategy text (11 copies) is now one constant, `ElementMatch.LOCATOR_TYPE_DESC`. `CompactToolListingTest` keeps it within the 200 characters the compact listing shows.
+  - **Deviations and follow-ups:**
+    - `by` goes on matches only, not on the nodes of a whole-page or descendants tree. That is for the outline view.
+    - `MatchNotes` still builds its own scoped CSS for the duplicate-match message. Switching it to the suggester is a follow-up.
+    - The Java API `LocatorSuggester.suggest(...)` has no caller in `tools/` yet. The Java-line item is its first.
+    - The text candidate skips text holding `&nbsp;`, which XPath's `normalize-space()` doesn't collapse.
   - **Problem:** most of Run 1's calls went to hand-writing XPath for menu items, and the "Add New" icon (`<img title="Add New" alt="Add Button">`, no text) needed a hand-written XPath. Playwright's `browser_find("Supervisor")` returned matches in a few hundred tokens (P#5–P#9).
   - **Decide first:** Run 1 proposed a new `find` tool in `core`. Run 2's analysis argued against it: each core schema is paid for in every chat, and `getPageElements` with `text`/`partialText`, plus `visibleOnly`, covers most of it. Recommended way to do it without a new core tool:
     - Add a `label` strategy to `Locators.toBy()` that matches `aria-label`, `title`, `alt`, `placeholder` or the associated `<label for>` text. Existing `text` locators keep their behaviour.

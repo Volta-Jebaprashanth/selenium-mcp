@@ -15,6 +15,7 @@ import org.openqa.selenium.ElementClickInterceptedException;
 import org.openqa.selenium.ScriptTimeoutException;
 import com.voltajeba.selenium.mcp.webdriver.BrowserOptions;
 import com.voltajeba.selenium.mcp.webdriver.ConsoleLogMonitor;
+import com.voltajeba.selenium.mcp.webdriver.LocatorSuggester;
 import com.voltajeba.selenium.mcp.webdriver.NetworkMonitor;
 import com.voltajeba.selenium.mcp.webdriver.Tools;
 
@@ -104,6 +105,28 @@ class ChromeIntegrationTest {
             </body></html>
             """.formatted("A".repeat(6000), LONG_ID, "q=" + "y".repeat(300), "t".repeat(250));
 
+    // Run 1's hand-written locators: icons known only by title/alt, fields by their <label> or placeholder,
+    // nav links by text, React-generated ids and classes, and an id repeated in the popup.
+    private static final String LOCATE_PAGE = """
+            <!doctype html><html><head><link rel="icon" href="data:,"><title>locate</title></head><body>
+              <nav><a class="nav-link" href="#l">Labor</a><a class="nav-link" href="#s">Supervisor</a></nav>
+              <img class="icon" role="presentation" title="Add New" alt="Add Button" src="data:,">
+              <label for="prefix">Batch prefix</label><input id="prefix">
+              <label>Job   code <input class="css-1x2y3z" name="job"></label>
+              <input placeholder="Search batch" class="form-control">
+              <button aria-label="Close dialog" class="x">x</button>
+              <input id=":r1:" name="q">
+              <button class="btn btn-primary active">Search</button>
+              <div id="panel"><button class="btn">Go</button></div>
+              <div><button class="btn">Go</button></div>
+              <div class="card"><input id="batchNumber"></div>
+              <div id="batch" class="modal fade show" role="dialog"
+                   style="display:block;position:fixed;top:300px;left:0;width:300px;height:100px;background:#fff">
+                <input id="batchNumber">
+              </div>
+            </body></html>
+            """;
+
     private static HttpServer server;
     private static BrowserSessions sessions;
     private static Tools tools;
@@ -120,6 +143,7 @@ class ChromeIntegrationTest {
                 case "/overlay" -> OVERLAY_PAGE;
                 case "/modal" -> MODAL_PAGE;
                 case "/inspect" -> INSPECT_PAGE;
+                case "/locate" -> LOCATE_PAGE;
                 default -> PAGE;
             };
             byte[] body = (api ? "{\"ok\":true}" : page).getBytes(StandardCharsets.UTF_8);
@@ -469,6 +493,84 @@ class ChromeIntegrationTest {
 
         String missing = new ElementQueryTools(sessions).getText("text", "Nope", null, null);
         assertTrue(missing.contains("By.text: Nope"), missing);
+    }
+
+    @Test
+    void labelLocatorsFindWhatHasNoTextOfItsOwn() {
+        tools.navigateTo(baseUrl + "/locate");
+
+        assertEquals("prefix", tools.getAttribute(tools.locator("label", "Batch prefix", null, false), "id"));
+        assertEquals("job", tools.getAttribute(tools.locator("label", "Job code", null, false), "name"));
+        assertEquals("icon", tools.getAttribute(tools.locator("label", "Add New", null, false), "class"));
+        assertEquals("icon", tools.getAttribute(tools.locator("label", "Add Button", null, false), "class"));
+        assertEquals("form-control", tools.getAttribute(tools.locator("label", "Search batch", null, false), "class"));
+        assertEquals("x", tools.getAttribute(tools.locator("label", "Close dialog", null, false), "class"));
+        assertEquals(1, tools.countElements(tools.locator("label", "Add New", null, false)));
+
+        String missing = new ElementQueryTools(sessions).getText("label", "Nope", null, null);
+        assertTrue(missing.contains("By.label: Nope"), missing);
+    }
+
+    @Test
+    void pageElementsGiveEachMatchALocatorForTheTest() throws Exception {
+        tools.navigateTo(baseUrl + "/locate");
+        ObjectMapper json = new ObjectMapper();
+
+        JsonNode nav = json.readTree(tools.getPageElements("css", "a.nav-link", false, false, false, 20, 5))
+                .get("matches");
+        assertEquals("By.xpath(\"//a[normalize-space()='Labor']\")", nav.get(0).get("by").asText());
+        assertEquals("By.xpath(\"//a[normalize-space()='Supervisor']\")", nav.get(1).get("by").asText());
+
+        assertEquals("By.cssSelector(\"img[title='Add New']\")", by(json, "label", "Add Button"));
+        assertEquals("By.id(\"prefix\")", by(json, "label", "Batch prefix"));
+        assertEquals("By.name(\"job\")", by(json, "label", "Job code"));
+        assertEquals("By.cssSelector(\"input[placeholder='Search batch']\")", by(json, "label", "Search batch"));
+        assertEquals("By.name(\"q\")", by(json, "name", "q"));
+        assertEquals("By.cssSelector(\"button.btn.btn-primary\")", by(json, "text", "Search"));
+
+        // Neither the text nor the class is unique: scoped to the ancestor with an id, or left ambiguous.
+        JsonNode go = json.readTree(tools.getPageElements("text", "Go", false, false, false, 20, 5)).get("matches");
+        assertEquals("By.cssSelector(\"#panel button.btn\")", go.get(0).get("by").asText());
+        assertFalse(go.get(0).has("byMatches"), go.toString());
+        // The fewest matches wins: the text finds 2, button.btn finds 3 (Search is a .btn too).
+        assertEquals("By.xpath(\"//button[normalize-space()='Go']\")", go.get(1).get("by").asText());
+        assertEquals(2, go.get(1).get("byMatches").asInt(), go.toString());
+        assertEquals(1, go.get(1).get("byIndex").asInt(), go.toString());
+
+        // The popup's copy of a repeated id is reached through the dialog; the one behind it can't be told apart.
+        JsonNode batch = json.readTree(tools.getPageElements("id", "batchNumber", false, false, false, 20, 5))
+                .get("matches");
+        assertEquals("By.id(\"batchNumber\")", batch.get(0).get("by").asText());
+        assertEquals(2, batch.get(0).get("byMatches").asInt(), batch.toString());
+        assertFalse(batch.get(0).has("byIndex"), batch.toString());
+        assertEquals("By.cssSelector(\"#batch #batchNumber\")", batch.get(1).get("by").asText());
+        assertFalse(batch.get(1).has("byMatches"), batch.toString());
+
+        // Every suggestion finds the element it was given for, through the server's own strategies too.
+        for (JsonNode match : List.of(nav.get(1), go.get(0), batch.get(1))) {
+            LocatorSuggester.Suggestion s = new LocatorSuggester(tools.getDriver())
+                    .suggest(tools.getDriver().findElement(tools.locator(
+                            match.get("by").asText().startsWith("By.xpath") ? "xpath" : "css",
+                            unquote(match.get("by").asText()), null, false)));
+            assertEquals(match.get("by").asText(), s.by());
+            assertTrue(s.unique(), s.toString());
+        }
+
+        // The whole page's <body> entry gets none; nor does a tree node.
+        JsonNode page = json.readTree(tools.getPageElements(20)).get("matches").get(0);
+        assertFalse(page.has("by") || page.get("descendants").toString().contains("\"by\""), page.toString());
+    }
+
+    private static String by(ObjectMapper json, String type, String value) throws Exception {
+        JsonNode matches = json.readTree(tools.getPageElements(type, value, false, false, false, 20, 5)).get("matches");
+        assertEquals(1, matches.size(), matches.toString());
+        assertFalse(matches.get(0).has("byMatches"), matches.toString());
+        return matches.get(0).get("by").asText();
+    }
+
+    /** {@code By.cssSelector("a")} → {@code a}; the suggestions in this test hold no escaped quotes. */
+    private static String unquote(String by) {
+        return by.substring(by.indexOf('"') + 1, by.lastIndexOf('"'));
     }
 
     @Test

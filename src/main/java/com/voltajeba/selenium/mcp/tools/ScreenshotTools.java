@@ -67,7 +67,7 @@ public class ScreenshotTools {
     @McpTool(description = "Take a screenshot of a single element. Saves to filePath if given, otherwise returns the PNG "
             + "as an image you can look at directly.")
     public CallToolResult takeElementScreenshot(
-            @McpToolParam(description = "Locator strategy: id, name, css, xpath, className, linkText, partialLinkText, tagName, text (exact visible text, e.g. Create Put), or partialText (visible text contains)", required = true)
+            @McpToolParam(description = ElementMatch.LOCATOR_TYPE_DESC, required = true)
             String locatorType,
             @McpToolParam(description = "The locator value to find the element", required = true)
             String locatorValue,

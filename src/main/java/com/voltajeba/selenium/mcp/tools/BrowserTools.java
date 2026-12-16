@@ -420,7 +420,7 @@ public class BrowserTools {
             + "covers it (e.g. a loading overlay), the click is retried until it clears, up to waitIfCoveredSeconds; the result "
             + "then says so, since the generated test has to wait for that too.")
     public String click(
-            @McpToolParam(description = "Locator strategy: id, name, css, xpath, className, linkText, partialLinkText, tagName, text (exact visible text, e.g. Create Put), or partialText (visible text contains)", required = true)
+            @McpToolParam(description = ElementMatch.LOCATOR_TYPE_DESC, required = true)
             String locatorType,
             @McpToolParam(description = "The locator value to find the element", required = true)
             String locatorValue,
@@ -453,7 +453,7 @@ public class BrowserTools {
 
     @McpTool(description = "Send keys (type text) into an element on the current page, located by a strategy and value.")
     public String sendKeys(
-            @McpToolParam(description = "Locator strategy: id, name, css, xpath, className, linkText, partialLinkText, tagName, text (exact visible text, e.g. Create Put), or partialText (visible text contains)", required = true)
+            @McpToolParam(description = ElementMatch.LOCATOR_TYPE_DESC, required = true)
             String locatorType,
             @McpToolParam(description = "The locator value to find the element", required = true)
             String locatorValue,

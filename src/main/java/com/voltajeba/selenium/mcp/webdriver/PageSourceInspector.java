@@ -85,7 +85,7 @@ public class PageSourceInspector {
             }
             """;
 
-    private static final String ELEMENTS_JS = ADD_STATE_FN + """
+    private static final String ELEMENTS_JS = ADD_STATE_FN + LocatorSuggester.SUGGEST_FN + """
             // No matches given: the whole page, as one entry for <body> with its descendants.
             var wholePage = arguments[0] === null;
             var matches = wholePage ? [document.body] : arguments[0];
@@ -218,6 +218,14 @@ public class PageSourceInspector {
                     delete entry.siblingCount;
                 } else {
                     addState(entry, el, state);
+                    // A locator for the test: unique unless byMatches says how many it finds, and byIndex
+                    // which of them this is.
+                    var suggestion = suggestLocator(el, openModal);
+                    if (suggestion) {
+                        entry.by = suggestion.by;
+                        if (suggestion.matches > 1) entry.byMatches = suggestion.matches;
+                        if (suggestion.index > 0) entry.byIndex = suggestion.index;
+                    }
                 }
                 if (includeAncestors) entry.ancestors = buildAncestors(el);
                 if (includeSiblings) entry.siblings = buildSiblings(el);

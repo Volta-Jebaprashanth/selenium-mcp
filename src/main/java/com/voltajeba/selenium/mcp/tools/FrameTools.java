@@ -50,7 +50,7 @@ public class FrameTools {
 
     @McpTool(description = "Switch the driver's focus to a frame/iframe located by a strategy and value.")
     public String switchToFrame(
-            @McpToolParam(description = "Locator strategy: id, name, css, xpath, className, linkText, partialLinkText, tagName, text (exact visible text, e.g. Create Put), or partialText (visible text contains)", required = true) String locatorType,
+            @McpToolParam(description = ElementMatch.LOCATOR_TYPE_DESC, required = true) String locatorType,
             @McpToolParam(description = "The locator value to find the frame element", required = true) String locatorValue,
             @McpToolParam(description = ElementMatch.INDEX_DESC, required = false) Integer index,
             @McpToolParam(description = ElementMatch.VISIBLE_ONLY_DESC, required = false) Boolean visibleOnly) {

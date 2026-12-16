@@ -14,7 +14,7 @@ import com.voltajeba.selenium.mcp.webdriver.Tools;
 public class ActionsTools {
 
     private static final String LOCATOR_TYPE_DESC =
-            "Locator strategy: id, name, css, xpath, className, linkText, partialLinkText, tagName, text (exact visible text, e.g. Create Put), or partialText (visible text contains)";
+            ElementMatch.LOCATOR_TYPE_DESC;
 
     private final BrowserSessions sessions;
 

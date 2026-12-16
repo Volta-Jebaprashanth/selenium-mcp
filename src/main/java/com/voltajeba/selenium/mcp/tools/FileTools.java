@@ -21,7 +21,7 @@ public class FileTools {
 
     @McpTool(description = "Upload a local file by sending its absolute path to an <input type=\"file\"> element. The file must exist on the machine running the browser.")
     public String uploadFile(
-            @McpToolParam(description = "Locator strategy: id, name, css, xpath, className, linkText, partialLinkText, tagName, text (exact visible text, e.g. Create Put), or partialText (visible text contains)", required = true)
+            @McpToolParam(description = ElementMatch.LOCATOR_TYPE_DESC, required = true)
             String locatorType,
             @McpToolParam(description = "The locator value to find the file input element", required = true)
             String locatorValue,

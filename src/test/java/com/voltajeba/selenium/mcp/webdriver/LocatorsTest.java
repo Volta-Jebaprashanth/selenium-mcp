@@ -1,11 +1,15 @@
 package com.voltajeba.selenium.mcp.webdriver;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.openqa.selenium.By;
+import org.openqa.selenium.SearchContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class LocatorsTest {
 
@@ -34,20 +38,38 @@ class LocatorsTest {
 
     @Test
     void anUnknownStrategyIsRejectedByName() {
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> locators.toBy("label", "x"));
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> locators.toBy("ref", "e12"));
 
-        assertEquals("Unsupported locator type: label", e.getMessage());
+        assertEquals("Unsupported locator type: ref", e.getMessage());
     }
 
     @Test
     void textStrategiesDescribeThemselvesByTheirText() {
         assertEquals("By.text: Create Put", locators.toBy("text", "Create Put").toString());
         assertEquals("By.partialText: Create", locators.toBy("partialText", "Create").toString());
+        assertEquals("By.label: Add New", locators.toBy("Label", "Add New").toString());
     }
 
     @Test
     void blankTextIsRejected() {
         assertThrows(IllegalArgumentException.class, () -> locators.toBy("text", "  "));
+        assertThrows(IllegalArgumentException.class, () -> locators.toBy("label", " "));
+    }
+
+    /** What a page does with it is covered by ChromeIntegrationTest; here, that it stays XPath 1.0 and quotes safely. */
+    @Test
+    void labelMatchesTheLabelElementAndTheFourAttributes() {
+        SearchContext context = mock(SearchContext.class);
+        locators.byLabel("  Don't\n  save ").findElements(context);
+
+        ArgumentCaptor<By> sent = ArgumentCaptor.forClass(By.class);
+        verify(context).findElements(sent.capture());
+        String literal = "\"Don't save\"";
+        assertEquals(By.xpath("//*[@id=//label[normalize-space()=" + literal + "]/@for]"
+                + " | //label[normalize-space()=" + literal + "]//*[self::input or self::select or self::textarea]"
+                + " | //*[normalize-space(@aria-label)=" + literal + " or normalize-space(@title)=" + literal
+                + " or normalize-space(@alt)=" + literal + " or normalize-space(@placeholder)=" + literal + "]"),
+                sent.getValue());
     }
 
     @Test

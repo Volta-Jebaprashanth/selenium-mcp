@@ -12,11 +12,13 @@ import java.util.List;
  * <p>
  * Supported strategies: {@code id}, {@code name}, {@code css}/{@code cssSelector},
  * {@code xpath}, {@code className}/{@code class}, {@code linkText},
- * {@code partialLinkText}, {@code tagName}/{@code tag}, {@code text} and
- * {@code partialText}. Strategy names are case-insensitive.
+ * {@code partialLinkText}, {@code tagName}/{@code tag}, {@code text}, {@code partialText} and
+ * {@code label}. Strategy names are case-insensitive.
  * <p>
  * {@code text}/{@code partialText} match any element by its visible text, so an agent can say
  * "the element reading Create Put" instead of writing XPath. See {@link #byText(String, boolean)}.
+ * {@code label} matches what has no text of its own: a field by its {@code <label>} or placeholder, an icon
+ * by its {@code title} or {@code alt}. See {@link #byLabel(String)}.
  */
 public class Locators {
 
@@ -42,6 +44,7 @@ public class Locators {
             case "tagname", "tag" -> By.tagName(locatorValue);
             case "text" -> byText(locatorValue, false);
             case "partialtext" -> byText(locatorValue, true);
+            case "label" -> byLabel(locatorValue);
             default -> throw new IllegalArgumentException("Unsupported locator type: " + locatorType);
         };
     }
@@ -78,6 +81,27 @@ public class Locators {
     }
 
     /**
+     * Matches elements labelled {@code label}, whitespace-normalized and exact: a field whose {@code <label>}
+     * reads it (by {@code for}, or by wrapping the field), and any element whose {@code aria-label},
+     * {@code title}, {@code alt} or {@code placeholder} is it. One name for the four attributes keeps the
+     * strategy list short; Playwright splits them into getByLabel/getByTitle/getByAltText/getByPlaceholder.
+     * It is plain XPath 1.0, so a test can use the same expression.
+     */
+    public By byLabel(String label) {
+        if (label == null || label.isBlank()) {
+            throw new IllegalArgumentException("Label to match must not be blank.");
+        }
+        String literal = xpathLiteral(label.strip().replaceAll("\\s+", " "));
+        String labelText = "//label[normalize-space()=" + literal + "]";
+        String attr = "normalize-space(@%s)=" + literal;
+        String xpath = "//*[@id=" + labelText + "/@for]"
+                + " | " + labelText + "//*[self::input or self::select or self::textarea]"
+                + " | //*[" + attr.formatted("aria-label") + " or " + attr.formatted("title")
+                + " or " + attr.formatted("alt") + " or " + attr.formatted("placeholder") + "]";
+        return new TextBy(By.xpath(xpath), "label: " + label);
+    }
+
+    /**
      * Quotes {@code value} as an XPath 1.0 string literal, which has no escape syntax: values holding
      * both quote kinds are built with {@code concat()}.
      */
@@ -92,7 +116,7 @@ public class Locators {
     }
 
     /**
-     * An XPath-backed {@link By} that reports itself as the text it looks for, so "no such element"
+     * An XPath-backed {@link By} that reports itself as the text or label it looks for, so "no such element"
      * errors read {@code By.text: Create Put} rather than the generated XPath.
      */
     private static final class TextBy extends By {

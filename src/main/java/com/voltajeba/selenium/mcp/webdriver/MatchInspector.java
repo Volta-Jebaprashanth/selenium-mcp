@@ -24,14 +24,6 @@ import java.util.Map;
 public class MatchInspector {
 
     private static final String SCRIPT = ClickabilityChecker.STATE_FN + ModalScope.MODAL_FN + """
-            function modalScope(m) {
-                if (m.id) return '#' + CSS.escape(m.id);
-                if (m.matches('.modal.show')) return '.modal.show';
-                if (m.matches('dialog[open]')) return 'dialog[open]';
-                if (m.getAttribute('aria-modal') === 'true') return '[aria-modal="true"]';
-                return '[role="' + m.getAttribute('role') + '"]';
-            }
-
             var els = arguments[0], modal = findOpenModal(), states = [];
             for (var i = 0; i < els.length; i++) {
                 var s = interactState(els[i], false);

@@ -19,9 +19,10 @@ final class ModalScope {
      * Defines {@code findOpenModal()}, which returns the topmost visible {@code .modal.show},
      * {@code [role=dialog]}, {@code [role=alertdialog]}, {@code [aria-modal=true]} or {@code <dialog open>}
      * (or null), and {@code modalPosition(el, modal)}, which returns {@code 'in'}, {@code 'behind'} or null
-     * (no modal, or {@code el} contains it). Nested candidates count as one, the outermost. Of the rest, the
-     * topmost is the last in document order whose centre is not covered by anything outside it; if all are
-     * covered, the last visible one.
+     * (no modal, or {@code el} contains it), and {@code modalScope(modal)}, a CSS selector for the modal to
+     * scope a locator with (its id, else the class or attribute that made it a modal). Nested candidates
+     * count as one, the outermost. Of the rest, the topmost is the last in document order whose centre is
+     * not covered by anything outside it; if all are covered, the last visible one.
      */
     static final String MODAL_FN = """
             var MODAL_SELECTOR = '.modal.show, [role=dialog], [role=alertdialog], [aria-modal=true], dialog[open]';
@@ -68,6 +69,14 @@ final class ModalScope {
                 if (composedContains(modal, el)) return 'in';
                 if (composedContains(el, modal)) return null;
                 return 'behind';
+            }
+
+            function modalScope(m) {
+                if (m.id) return '#' + CSS.escape(m.id);
+                if (m.matches('.modal.show')) return '.modal.show';
+                if (m.matches('dialog[open]')) return 'dialog[open]';
+                if (m.getAttribute('aria-modal') === 'true') return '[aria-modal="true"]';
+                return '[role="' + m.getAttribute('role') + '"]';
             }
             """;
 }

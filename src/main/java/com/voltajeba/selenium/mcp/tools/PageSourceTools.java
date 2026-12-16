@@ -16,7 +16,7 @@ import com.voltajeba.selenium.mcp.webdriver.Tools;
 public class PageSourceTools {
 
     private static final String LOCATOR_TYPE_DESC =
-            "Locator strategy: id, name, css, xpath, className, linkText, partialLinkText, tagName, text (exact visible text, e.g. Create Put), or partialText (visible text contains).";
+            ElementMatch.LOCATOR_TYPE_DESC + ".";
     private static final String NOTABLE_ATTRS_DESC =
             "id, class, name, type, href, src, value, placeholder, role, alt, title, for, target, "
                     + "data-testid, aria-label, aria-hidden, disabled, checked, selected, readonly";
@@ -86,6 +86,13 @@ public class PageSourceTools {
             + "direct text, trimmed and truncated to 120 characters); scripts, styles and comments are left out. "
             + "Every match, and every interactive element in a tree (buttons, links, inputs, selects, ARIA buttons, "
             + "anything with onclick/tabindex), also gets " + STATE_DESC + " "
+            + "\n\nEvery match also gets by, a Selenium Java locator for it to paste into the test, e.g. "
+            + "By.id(\"save\") or By.cssSelector(\"img[title='Add New']\"): its id, name or data-testid, else a "
+            + "short CSS (tag with aria-label/title/alt/placeholder or stable classes) or XPath on its text, scoped "
+            + "to an ancestor with a unique id or the open dialog when that is what makes it unique. It finds only "
+            + "that element unless byMatches is given: then no unique one was found, byMatches is how many elements "
+            + "it finds and byIndex (if not 0) which of them this is, to pass as index. Generated-looking ids and "
+            + "classes (css-1x2y3z, :r1:) are not used. "
             + "\n\nExample: locatorType=xpath, locatorValue=//input returns one entry per <input> on the page. Prefer a "
             + "locator whenever you know roughly what you're after (e.g. every <input>, a form, elements with class "
             + "'card'): the whole page is large. "

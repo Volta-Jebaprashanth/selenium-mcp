@@ -59,6 +59,12 @@ class CompactToolListingTest {
     }
 
     @Test
+    void theLocatorStrategyListSurvivesWhole() {
+        assertEquals(ElementMatch.LOCATOR_TYPE_DESC, CompactToolListing.firstSentence(ElementMatch.LOCATOR_TYPE_DESC,
+                CompactToolListing.REQUIRED_PARAMETER));
+    }
+
+    @Test
     void firstSentenceCutsAtWordsAndSkipsAbbreviations() {
         assertEquals("Size as WxH, e.g. 1920x1080.", CompactToolListing.firstSentence("Size as WxH, e.g. 1920x1080. More.", 160));
         assertEquals("Wait strategy: after each action...",
