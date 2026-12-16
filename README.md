@@ -214,7 +214,7 @@ This server is for generating Selenium tests, so by default a session behaves li
    - `implicitWaitSeconds` is Selenium's own `implicitlyWait`, with the same semantics: a lookup that finds nothing, including `elementExists` and `countElements`, waits the full timeout first.
    - `networkIdleMillis` makes every action wait afterwards until no fetch/XHR request has been in flight for that long.
    - `animationIdleMillis` then waits until no CSS transition/animation or Web Animation has run for that long. Animations that repeat forever, such as spinners, are ignored.
-   - Timing out is not an error: the action already happened, and the result says what was still busy.
+   - Timing out is not an error: the action already happened, and the result says what was still busy. A network timeout names up to 5 requests still in flight (path only, plus host for another origin, never the query string), gives a ready `ignoreUrls` value in case they are background requests, and doesn't prescribe `Waits.networkIdle` for that step, which would time out in the test too. It suggests a longer explicit wait for the next step's element instead. The `Waits` helper's `TimeoutException` names the requests still in flight in the same way.
 2. **Each action reports what it set off.** Navigation, clicks, typing, selects, mouse and key actions, uploads and alert answers all do. The report covers any request or animation the action started, however fast it finished, since a request that takes 40 ms locally can take seconds in CI. It also names the wait the generated test needs at that step:
    ```
    Clicked element located by id=save

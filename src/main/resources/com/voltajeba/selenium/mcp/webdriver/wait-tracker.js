@@ -13,6 +13,8 @@
     var t = {
         ignore: window.__seleniumMcpWaitIgnore || [],
         pending: 0,
+        inFlight: {},
+        nextId: 1,
         requests: 0,
         animations: 0,
         lastNetwork: Date.now(),
@@ -27,15 +29,32 @@
         return false;
     }
 
+    // What a timeout reports about a request still in flight: its path, or host and path when it goes
+    // to another origin, never the query string or fragment, which can carry tokens.
+    function shortUrl(url) {
+        url = String(url || '');
+        try {
+            var parsed = new URL(url, location.href);
+            return parsed.origin === location.origin ? parsed.pathname : parsed.host + parsed.pathname;
+        } catch (e) {
+            return url.split('?')[0].split('#')[0];
+        }
+    }
+
+    // Returns the request's id, or 0 when it is ignored.
     function started(url) {
-        if (ignored(url)) return false;
+        if (ignored(url)) return 0;
+        var id = t.nextId++;
+        t.inFlight[id] = shortUrl(url);
         t.pending++;
         t.requests++;
         t.lastNetwork = Date.now();
-        return true;
+        return id;
     }
 
-    function finished() {
+    function finished(id) {
+        if (!t.inFlight.hasOwnProperty(id)) return;
+        delete t.inFlight[id];
         t.pending = Math.max(0, t.pending - 1);
         t.lastNetwork = Date.now();
     }
@@ -43,15 +62,16 @@
     if (window.fetch) {
         var originalFetch = window.fetch;
         window.fetch = function (input) {
-            var tracked = started(input && input.url ? input.url : input);
+            var id = started(input && input.url ? input.url : input);
+            var done = function () { finished(id); };
             var result;
             try {
                 result = originalFetch.apply(this, arguments);
             } catch (e) {
-                if (tracked) finished();
+                done();
                 throw e;
             }
-            if (tracked) result.then(finished, finished);
+            if (id) result.then(done, done);
             return result;
         };
     }
@@ -64,15 +84,14 @@
             return originalOpen.apply(this, arguments);
         };
         XMLHttpRequest.prototype.send = function () {
-            var tracked = started(this.__seleniumMcpUrl);
-            if (tracked) this.addEventListener('loadend', finished);
+            var id = started(this.__seleniumMcpUrl);
+            var done = function () { finished(id); };
+            if (id) this.addEventListener('loadend', done);
             try {
                 return originalSend.apply(this, arguments);
             } catch (e) {
-                if (tracked) {
-                    this.removeEventListener('loadend', finished);
-                    finished();
-                }
+                if (id) this.removeEventListener('loadend', done);
+                done();
                 throw e;
             }
         };
@@ -141,11 +160,21 @@
         return Date.now() - t.lastAnimation >= idleMillis;
     };
 
+    // Up to 5 of the requests still in flight, oldest first (integer keys iterate in ascending order).
+    t.pendingUrls = function () {
+        var urls = [];
+        for (var id in t.inFlight) {
+            if (t.inFlight.hasOwnProperty(id) && urls.length < 5) urls.push(t.inFlight[id]);
+        }
+        return urls;
+    };
+
     t.status = function (networkIdleMillis, animationIdleMillis) {
         return {
             networkIdle: t.networkIdle(networkIdleMillis),
             animationsIdle: t.animationsIdle(animationIdleMillis),
             pending: t.pending,
+            pendingUrls: t.pendingUrls(),
             requests: t.requests,
             animations: t.animations
         };

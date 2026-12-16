@@ -153,14 +153,14 @@ Every item below was checked against the code at `877fb05`. The causes the items
 
 These come first because they undermine selenium-mcp's main advantage, wait advice the generated test can trust, or because they cost the most calls in both runs.
 
-- [x] **Don't recommend a network wait after a step whose network wait timed out.** *(Run 2)* **Done** in `tools/AutoWaitMessages` (`needsFollowUp`/`networkWaitHelps`); `report()` names the next recorded step. `ignoreUrls` advice still lacks the URL until the next item lands.
+- [x] **Don't recommend a network wait after a step whose network wait timed out.** *(Run 2)* **Done** in `tools/AutoWaitMessages` (`needsFollowUp`/`networkWaitHelps`); `report()` names the next recorded step.
   - **Bug:** the login click's network wait timed out with 1 request in flight (S#6). The result and the wait report still said `Waits.afterAction(driver)`. The `Waits` helper throws `TimeoutException` when its condition isn't met, so following that advice makes the test fail at 10 s. The agent spotted this and ignored the report.
   - **Cause:** `WaitRecord.needsNetworkWait()` is true when `networkTimedOut`, so `followUp` in `tools/AutoWaitMessages` returns a network wait.
   - **Fix:** when `networkTimedOut`, recommend `Waits.animationsIdle` (if animations ran), then an explicit wait for the element the *next* step needs, with a timeout longer than the time observed. Also rephrase the timeout note: background requests are one explanation, and a slow request the next step depends on is the other (that was the real cause here). `WaitRecord.needsWait()` stays true.
   - **Review:** `afterAction` runs before the next step exists, so it can only say "wait for the element your next step uses". `report()` can do better: the record for step N+1 holds that step's action (e.g. `click By.id: menu`), so the report line can name the element to wait for. Also check that `report()` and the `closeBrowser` report go through the same `followUp` path; today they do (`reportLine` → `followUp`).
   - **Test:** in `AutoWaitMessagesTest`, a record with `networkTimedOut=true, pending=1` must not produce `Waits.afterAction`/`Waits.networkIdle`. The existing cases stay unchanged.
 
-- [ ] **Name the requests still in flight when the network wait times out.** *(Runs 1 and 2)*
+- [x] **Name the requests still in flight when the network wait times out.** *(Runs 1 and 2)* **Done:** `wait-tracker.js` keeps an `inFlight` map and `pendingUrls()`; `WaitRecord.pendingUrls`; `AutoWaitMessages` prints them with a ready `ignoreUrls` value (merged with the session's list); the `Waits` helper's timeout message names them. One deviation: a cross-origin request is shown as host + path, since a bare path like `/g/collect` is useless for `ignoreUrls`.
   - **Problem:** "1 request(s) in flight … add their URL to ignoreUrls" gives no URL, so `ignoreUrls` can't be filled in. In Run 2 the agent couldn't tell a background poll from a slow login call and spent 4 calls recovering (S#7–S#10).
   - **Fix:**
     - In `wait-tracker.js`, keep up to 5 pending request URLs, path only with no query string, so no tokens leak. Return them from `status()`.

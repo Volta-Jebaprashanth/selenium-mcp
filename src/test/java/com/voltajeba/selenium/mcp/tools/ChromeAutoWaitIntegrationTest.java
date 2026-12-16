@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.openqa.selenium.By;
+import org.openqa.selenium.TimeoutException;
 import org.openqa.selenium.WebDriver;
 import com.voltajeba.selenium.mcp.webdriver.AutoWaitSettings;
 import com.voltajeba.selenium.mcp.webdriver.BrowserOptions;
@@ -17,6 +18,7 @@ import com.voltajeba.selenium.mcp.webdriver.WaitRecord;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import java.io.OutputStream;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.InetSocketAddress;
 import java.net.URL;
@@ -30,6 +32,8 @@ import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -50,7 +54,7 @@ class ChromeAutoWaitIntegrationTest {
             </style></head><body>
               <button id="load" onclick="setTimeout(() => fetch('/api/slow').then(r => r.text())
                   .then(t => document.getElementById('out').textContent = t), 50)">Load</button>
-              <button id="hang" onclick="fetch('/api/hang')">Hang</button>
+              <button id="hang" onclick="fetch('/api/hang?token=secret')">Hang</button>
               <button id="fade" onclick="document.getElementById('box').classList.add('on')">Fade</button>
               <button id="nothing">Nothing</button>
               <div id="box">box</div>
@@ -172,7 +176,10 @@ class ChromeAutoWaitIntegrationTest {
         assertTrue(record.networkTimedOut(), record.toString());
         assertEquals(1, record.pending());
         assertTrue(result.contains("still busy when the wait timed out after"), result);
-        assertTrue(result.contains("(1 request(s) in flight)"), result);
+        assertEquals(List.of("/api/hang"), record.pendingUrls());
+        assertTrue(result.contains("(1 request(s) in flight: /api/hang)"), result);
+        assertTrue(result.contains("ignoreUrls=\"/api/hang\""), result);
+        assertFalse(result.contains("secret"), result);
         // the Waits helper's networkIdle would time out on /api/hang too, so it must not be prescribed
         assertFalse(result.contains("follow this step with:"), result);
         assertTrue(result.contains("Waits.clickable(driver, <locator>, Duration.ofSeconds(2))"), result);
@@ -235,6 +242,15 @@ class ChromeAutoWaitIntegrationTest {
             driver.findElement(By.id("load")).click();
             waits.getMethod("networkIdle", WebDriver.class).invoke(null, driver);
             assertEquals("ok", driver.findElement(By.id("out")).getText(), "the tracker should survive a reload");
+
+            driver.findElement(By.id("hang")).click();
+            Method networkIdle = waits.getMethod("networkIdle", WebDriver.class, long.class, Duration.class);
+            InvocationTargetException failure = assertThrows(InvocationTargetException.class,
+                    () -> networkIdle.invoke(null, driver, 200L, Duration.ofSeconds(1)));
+            assertInstanceOf(TimeoutException.class, failure.getCause());
+            String message = failure.getCause().getMessage();
+            assertTrue(message.contains("still in flight: [/api/hang]"), message);
+            assertFalse(message.contains("secret"), message);
         } finally {
             sessions.close("helper");
         }

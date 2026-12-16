@@ -140,7 +140,7 @@ public class AutoWaiter {
                 record(settle(action, covered));
             } else if (covered.by() != null) {
                 record(new WaitRecord(steps, action, covered.by(), covered.duration(), -1, -1,
-                        Duration.ZERO, false, 0, Duration.ZERO, false, false));
+                        Duration.ZERO, false, 0, List.of(), Duration.ZERO, false, false));
             }
         } finally {
             current = new Step(number, action, System.currentTimeMillis());
@@ -211,6 +211,7 @@ public class AutoWaiter {
         return new WaitRecord(steps, action, covered.by(), covered.duration(),
                 status == null ? 0 : status.requests(), status == null ? 0 : status.animations(),
                 networkWaited, networkTimedOut, networkTimedOut && status != null ? status.pending() : 0,
+                networkTimedOut && status != null ? status.pendingUrls() : List.of(),
                 animationWaited, animationTimedOut, settling.trackerLate);
     }
 
@@ -288,7 +289,25 @@ public class AutoWaiter {
         return new Status(
                 Boolean.TRUE.equals(map.get("networkIdle")),
                 Boolean.TRUE.equals(map.get("animationsIdle")),
-                intOf(map.get("pending")), intOf(map.get("requests")), intOf(map.get("animations")));
+                intOf(map.get("pending")), stringsOf(map.get("pendingUrls")),
+                intOf(map.get("requests")), intOf(map.get("animations")));
+    }
+
+    /**
+     * @return the strings in a script's array result; empty for anything else, such as a tracker from an
+     * older build that reports no URLs
+     */
+    private static List<String> stringsOf(Object value) {
+        if (!(value instanceof List<?> list)) {
+            return List.of();
+        }
+        List<String> strings = new ArrayList<>();
+        for (Object item : list) {
+            if (item != null) {
+                strings.add(String.valueOf(item));
+            }
+        }
+        return strings;
     }
 
     private void mark() {
@@ -379,7 +398,8 @@ public class AutoWaiter {
         }
     }
 
-    private record Status(boolean networkIdle, boolean animationsIdle, int pending, int requests, int animations) {
-        static final Status MISSING = new Status(false, false, 0, 0, 0);
+    private record Status(boolean networkIdle, boolean animationsIdle, int pending, List<String> pendingUrls,
+                          int requests, int animations) {
+        static final Status MISSING = new Status(false, false, 0, List.of(), 0, 0);
     }
 }

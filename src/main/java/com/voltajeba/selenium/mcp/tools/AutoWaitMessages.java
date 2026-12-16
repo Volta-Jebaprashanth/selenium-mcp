@@ -10,7 +10,9 @@ import com.voltajeba.selenium.mcp.webdriver.WaitRecord;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The text that keeps an agent's generated tests in step with the session's wait strategy: what the
@@ -101,12 +103,12 @@ final class AutoWaitMessages {
         }
         if (record.networkTimedOut()) {
             parts.add("The network was still busy when the wait timed out after " + format(record.networkWaited()) + " ("
-                    + record.pending() + " request(s) in flight); carried on anyway. Don't follow this step with "
+                    + inFlight(record) + "); carried on anyway. Don't follow this step with "
                     + "Waits.networkIdle or Waits.afterAction in the generated test: they would time out the same way "
                     + "and fail it. Either a request the next step depends on is slow - then wait for the element the "
                     + "next step uses, with a timeout longer than the " + format(record.networkWaited()) + " seen here: "
                     + longerClickableWait(record, "<locator>") + " - or these are background requests (analytics, "
-                    + "long polling) - then add their URL to setAutoWait's ignoreUrls.");
+                    + "long polling) - then " + ignoreAdvice(record, settingsOf(tools)) + ".");
         }
         if (record.animationTimedOut()) {
             parts.add("Animations were still running when the wait timed out; carried on anyway.");
@@ -159,7 +161,7 @@ final class AutoWaitMessages {
             for (int i = 0; i < records.size(); i++) {
                 if (records.get(i).needsWait()) {
                     WaitRecord next = i + 1 < records.size() ? records.get(i + 1) : null;
-                    sb.append(reportLine(records.get(i), next)).append('\n');
+                    sb.append(reportLine(records.get(i), next, tools.getAutoWait())).append('\n');
                 }
             }
             sb.append("Steps not listed set off nothing the session could see; they need no wait.");
@@ -176,7 +178,7 @@ final class AutoWaitMessages {
      * @param next the step recorded after this one, or {@code null}: when this step's network wait timed out,
      *             the explicit wait the test needs instead is on the element that step uses
      */
-    private static String reportLine(WaitRecord record, WaitRecord next) {
+    private static String reportLine(WaitRecord record, WaitRecord next, AutoWaitSettings settings) {
         List<String> needs = new ArrayList<>();
         if (record.needsClickableWait()) {
             needs.add("covered by " + record.coveredBy() + " -> Waits.clickable(driver, <locator>) before it");
@@ -188,10 +190,10 @@ final class AutoWaitMessages {
             String target = next != null && usesElement(next)
                     ? "before step " + next.step() + " (" + next.action() + "), wait for its element"
                     : "wait for the element the next step uses";
-            needs.add("network never went idle (" + record.pending() + " request(s) still in flight after "
-                    + format(record.networkWaited()) + "), so not Waits.networkIdle/afterAction, which would time out "
-                    + "too -> " + target + " with a longer timeout: " + longerClickableWait(record, "<locator>")
-                    + "; or, if those are background requests, add their URL to ignoreUrls");
+            needs.add("network never went idle (" + inFlight(record) + " after " + format(record.networkWaited())
+                    + "), so not Waits.networkIdle/afterAction, which would time out too -> " + target
+                    + " with a longer timeout: " + longerClickableWait(record, "<locator>")
+                    + "; or, if those are background requests, " + ignoreAdvice(record, settings));
         }
         return " " + record.step() + ". " + record.action() + " - " + String.join("; ", needs);
     }
@@ -207,6 +209,36 @@ final class AutoWaitMessages {
 
     private static boolean networkWaitHelps(WaitRecord record) {
         return record.needsNetworkWait() && !record.networkTimedOut();
+    }
+
+    /**
+     * @return e.g. {@code "2 request(s) in flight: /api/hang, cdn.example.com/poll"}, or just the count when the
+     * tracker reported no URLs
+     */
+    private static String inFlight(WaitRecord record) {
+        String count = record.pending() + " request(s) in flight";
+        if (record.pendingUrls().isEmpty()) {
+            return count;
+        }
+        String more = record.pending() > record.pendingUrls().size() ? ", ..." : "";
+        return count + ": " + String.join(", ", record.pendingUrls()) + more;
+    }
+
+    /**
+     * @return how to leave the step's in-flight requests out of the waits: a ready {@code ignoreUrls} value,
+     * which keeps the session's current list, when the tracker named them
+     */
+    private static String ignoreAdvice(WaitRecord record, AutoWaitSettings settings) {
+        if (record.pendingUrls().isEmpty()) {
+            return "add their URL to setAutoWait's ignoreUrls";
+        }
+        Set<String> urls = new LinkedHashSet<>();
+        if (settings != null) {
+            urls.addAll(settings.ignoredUrls());
+        }
+        urls.addAll(record.pendingUrls());
+        return "call setAutoWait with ignoreUrls=\"" + String.join(",", urls) + "\" (or a shorter part of those URLs "
+                + "that matches only background requests); getWaitCodeSnippets then carries it into the test";
     }
 
     /**

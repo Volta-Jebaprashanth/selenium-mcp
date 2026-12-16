@@ -1,6 +1,7 @@
 package com.voltajeba.selenium.mcp.webdriver;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * What one action set off and what was waited for around it, as recorded by {@link AutoWaiter}.
@@ -15,14 +16,20 @@ import java.time.Duration;
  * @param requests      fetch/XHR requests started by the action ({@code -1} when not tracked)
  * @param animations    finite CSS/Web animations started by the action ({@code -1} when not tracked)
  * @param pending       requests still in flight when the network wait timed out
+ * @param pendingUrls   up to 5 of those requests, as path only (host and path for another origin), with no
+ *                      query string; empty when the wait didn't time out
  * @param trackerLate   the action loaded a new page and the tracker could only be installed after it
  *                      loaded, so requests made during the load were not seen
  */
 public record WaitRecord(int step, String action, String coveredBy, Duration coveredFor,
                          int requests, int animations,
-                         Duration networkWaited, boolean networkTimedOut, int pending,
+                         Duration networkWaited, boolean networkTimedOut, int pending, List<String> pendingUrls,
                          Duration animationWaited, boolean animationTimedOut,
                          boolean trackerLate) {
+
+    public WaitRecord {
+        pendingUrls = pendingUrls == null ? List.of() : List.copyOf(pendingUrls);
+    }
 
     public boolean tracked() {
         return requests >= 0;

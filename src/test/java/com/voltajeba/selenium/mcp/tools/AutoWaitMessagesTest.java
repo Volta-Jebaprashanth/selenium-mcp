@@ -101,6 +101,30 @@ class AutoWaitMessagesTest {
     }
 
     @Test
+    void aTimeoutNamesTheRequestsInFlightAndAReadyIgnoreList() {
+        when(tools.getLastWaitRecord()).thenReturn(new WaitRecord(1, "click By.id: login", null, Duration.ZERO, 3, 0,
+                AutoWaitSettings.DEFAULT_TIMEOUT, true, 7, List.of("/api/login", "/poll", "cdn.example.com/beacon"),
+                Duration.ZERO, false, false));
+
+        String note = AutoWaitMessages.afterAction(tools);
+
+        assertTrue(note.contains("(7 request(s) in flight: /api/login, /poll, cdn.example.com/beacon, ...)"), note);
+        // the session already ignores /poll and hotjar: the value keeps them, without repeating /poll
+        assertTrue(note.contains("ignoreUrls=\"/poll,hotjar,/api/login,cdn.example.com/beacon\""), note);
+    }
+
+    @Test
+    void theReportNamesTheRequestsInFlightToo() {
+        when(tools.getWaitRecords()).thenReturn(List.of(new WaitRecord(1, "click By.id: login", null, Duration.ZERO,
+                1, 0, AutoWaitSettings.DEFAULT_TIMEOUT, true, 1, List.of("/api/login"), Duration.ZERO, false, false)));
+
+        String report = AutoWaitMessages.report(tools);
+
+        assertTrue(report.contains("network never went idle (1 request(s) in flight: /api/login after 10s)"), report);
+        assertTrue(report.contains("ignoreUrls=\"/poll,hotjar,/api/login\""), report);
+    }
+
+    @Test
     void aTimedOutNetworkWaitStillPrescribesItsAnimationWait() {
         when(tools.getLastWaitRecord()).thenReturn(record(Duration.ZERO, 1, 2, true));
 
@@ -121,7 +145,7 @@ class AutoWaitMessagesTest {
         String report = AutoWaitMessages.report(tools);
 
         assertTrue(report.contains(" 1. click By.id: login - set off 1 request(s) and 2 animation(s) -> "
-                + "Waits.animationsIdle(driver) after it; network never went idle (1 request(s) still in flight after 10s)"),
+                + "Waits.animationsIdle(driver) after it; network never went idle (1 request(s) in flight after 10s)"),
                 report);
         assertTrue(report.contains("before step 2 (click By.linkText: Labor), wait for its element with a longer timeout: "
                 + "Waits.clickable(driver, <locator>, Duration.ofSeconds(20))"), report);
@@ -203,7 +227,7 @@ class AutoWaitMessagesTest {
                                      boolean networkTimedOut) {
         return new WaitRecord(step, action, covered.isZero() ? null : "div.spinner", covered, requests, animations,
                 networkTimedOut ? AutoWaitSettings.DEFAULT_TIMEOUT : requests > 0 ? Duration.ofMillis(820) : Duration.ZERO,
-                networkTimedOut, networkTimedOut ? 1 : 0,
+                networkTimedOut, networkTimedOut ? 1 : 0, List.of(),
                 Duration.ZERO, false, false);
     }
 }

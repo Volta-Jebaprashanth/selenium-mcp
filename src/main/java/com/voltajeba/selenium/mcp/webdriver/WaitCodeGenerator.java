@@ -56,6 +56,7 @@ public class WaitCodeGenerator {
 
                 import java.time.Duration;
                 import java.util.Collections;
+                import java.util.List;
                 import java.util.Map;
 
                 /**
@@ -155,7 +156,8 @@ public class WaitCodeGenerator {
                                                Duration timeout) {
                         ensureTracker(driver);
                         js(driver).executeScript("window.__seleniumMcpWait.restartIdle(arguments[0]);", phase);
-                        new WebDriverWait(driver, timeout).ignoring(JavascriptException.class).until(d -> {
+                        new WebDriverWait(driver, timeout).ignoring(JavascriptException.class)
+                                .withMessage(() -> stillBusy(driver, phase)).until(d -> {
                             Object idle = js(d).executeScript(
                                     "var t = window.__seleniumMcpWait; return t ? t." + check + "(arguments[0]) : null;",
                                     idleMillis);
@@ -165,6 +167,26 @@ public class WaitCodeGenerator {
                             }
                             return Boolean.TRUE.equals(idle);
                         });
+                    }
+
+                    /**
+                     * The timeout message: for the network, which requests were still in flight (path only),
+                     * so a failed run says which one never finished or which to add to IGNORED_URLS.
+                     */
+                    private static String stillBusy(WebDriver driver, String phase) {
+                        if (!"network".equals(phase)) {
+                            return phase + " never went idle";
+                        }
+                        try {
+                            Object urls = js(driver).executeScript(
+                                    "var t = window.__seleniumMcpWait; return t && t.pendingUrls ? t.pendingUrls() : null;");
+                            if (urls instanceof List && !((List<?>) urls).isEmpty()) {
+                                return "network never went idle; still in flight: " + urls;
+                            }
+                        } catch (RuntimeException e) {
+                            // the page can't answer (an alert, a navigation); fall back to the plain message
+                        }
+                        return "network never went idle";
                     }
 
                     private static void ensureTracker(WebDriver driver) {

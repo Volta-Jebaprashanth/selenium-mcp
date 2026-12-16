@@ -127,7 +127,9 @@ class AutoWaiterTest {
         waiter.apply(new AutoWaitSettings(Duration.ZERO, Duration.ofMillis(200), Duration.ofMillis(150),
                 Duration.ZERO, AutoWaitSettings.DEFAULT_TIMEOUT, List.of()));
         for (int i = 0; i < 100; i++) {
-            statuses.add(status(false, true, 2, 2, 0));
+            Map<String, Object> status = new java.util.HashMap<>(status(false, true, 2, 2, 0));
+            status.put("pendingUrls", List.of("/api/slow", "cdn.example.com/poll"));
+            statuses.add(status);
         }
 
         waiter.run("click", () -> { });
@@ -135,6 +137,21 @@ class AutoWaiterTest {
         WaitRecord record = waiter.lastRecord();
         assertTrue(record.networkTimedOut());
         assertEquals(2, record.pending());
+        assertEquals(List.of("/api/slow", "cdn.example.com/poll"), record.pendingUrls());
+    }
+
+    @Test
+    void aTrackerThatNamesNoUrlsLeavesTheListEmpty() {
+        waiter.apply(new AutoWaitSettings(Duration.ZERO, Duration.ofMillis(200), Duration.ofMillis(150),
+                Duration.ZERO, AutoWaitSettings.DEFAULT_TIMEOUT, List.of()));
+        for (int i = 0; i < 100; i++) {
+            statuses.add(status(false, true, 1, 1, 0));
+        }
+
+        waiter.run("click", () -> { });
+
+        assertEquals(1, waiter.lastRecord().pending());
+        assertEquals(List.of(), waiter.lastRecord().pendingUrls());
     }
 
     @Test
