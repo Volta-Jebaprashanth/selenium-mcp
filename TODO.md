@@ -210,7 +210,7 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
     - **Modal detection.** "Inside or behind the open dialog" needs the modal detection from P2. That item is moved here, as the next one.
   - **Test:** a unit test with a mocked driver returning 3 elements, the first hidden. A Chrome integration page with two `#dup` inputs, the first under a modal: the click still acts on the first, and the result names the count and the covering element.
 
-- [ ] **Mark elements inside or behind an open modal or dialog.** *(Run 1; moved from P2, since the item above needs it)*
+- [x] **Mark elements inside or behind an open modal or dialog.** *(Run 1; moved from P2, since the item above needs it)* **Done:** `webdriver/ModalScope.MODAL_FN` (`findOpenModal()`, `modalPosition(el, modal)`), outside `STATE_FN`. `getPageElements` names the modal in `openModal` and flags matches and interactive tree nodes `inModal`/`behindModal`. Nested candidates count as their outermost; "topmost" is the last one whose centre isn't covered by something outside it, so a top-layer `<dialog>` wins over a Bootstrap modal. `behindModal` means "outside the modal", so a toast layered above it is flagged too; its `clickable`/`coveredBy` still tell the truth. The duplicate-match item can reuse `MODAL_FN` in its one script.
   - Detect `.modal.show`, `[role=dialog]`, `[aria-modal=true]` and `<dialog open>`. Take the topmost one that is visible.
   - Mark each element in `getPageElements` as `inModal: true` or `behindModal: true`.
   - Write it as a separate script constant in `webdriver/`, not in `STATE_FN`, which ships in the `Waits` helper.

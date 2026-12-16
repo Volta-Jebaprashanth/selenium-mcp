@@ -71,6 +71,21 @@ class ChromeIntegrationTest {
             </body></html>
             """;
 
+    // The SWMS trap: a search panel and a popup both have #jobCode, and By.id finds the one behind first.
+    private static final String MODAL_PAGE = """
+            <!doctype html><html><head><link rel="icon" href="data:,"><title>modal</title></head><body>
+              <div class="card"><input id="jobCode" class="search"></div>
+              <div class="modal" role="dialog" style="display:none"><input id="closedField"></div>
+              <div id="batch" class="modal fade show" role="dialog" aria-modal="true"
+                   style="display:block;position:fixed;inset:0;background:rgba(0,0,0,.5)">
+                <div class="modal-dialog" role="document" style="margin:100px auto;width:300px;background:#fff">
+                  <div class="modal-header">Batch</div>
+                  <input id="jobCode" class="popup">
+                </div>
+              </div>
+            </body></html>
+            """;
+
     private static HttpServer server;
     private static BrowserSessions sessions;
     private static Tools tools;
@@ -85,6 +100,7 @@ class ChromeIntegrationTest {
             String page = switch (path) {
                 case "/controls" -> CONTROLS_PAGE;
                 case "/overlay" -> OVERLAY_PAGE;
+                case "/modal" -> MODAL_PAGE;
                 default -> PAGE;
             };
             byte[] body = (api ? "{\"ok\":true}" : page).getBytes(StandardCharsets.UTF_8);
@@ -253,6 +269,36 @@ class ChromeIntegrationTest {
         assertEquals(3, filtered.get("totalMatches").asInt());
         assertEquals(2, filtered.get("returnedMatches").asInt());
         assertTrue(filtered.get("truncated").asBoolean());
+        assertFalse(filtered.has("openModal") || filtered.toString().contains("Modal"), filtered.toString());
+    }
+
+    @Test
+    void pageElementsMarkMatchesInsideAndBehindTheOpenModal() throws Exception {
+        tools.navigateTo(baseUrl + "/modal");
+        ObjectMapper json = new ObjectMapper();
+
+        JsonNode result = json.readTree(tools.getPageElements(By.id("jobCode"), false, false, false, 20, 5));
+        assertEquals("div#batch.modal.fade.show", result.get("openModal").asText());
+        JsonNode behind = result.get("matches").get(0);
+        assertEquals("search", behind.get("class").asText());
+        assertTrue(behind.get("behindModal").asBoolean(), behind.toString());
+        assertFalse(behind.has("inModal"), behind.toString());
+        assertFalse(behind.get("clickable").asBoolean(), behind.toString());
+        JsonNode inside = result.get("matches").get(1);
+        assertEquals("popup", inside.get("class").asText());
+        assertTrue(inside.get("inModal").asBoolean(), inside.toString());
+        assertFalse(inside.has("behindModal"), inside.toString());
+        assertTrue(inside.get("clickable").asBoolean(), inside.toString());
+
+        // A modal <dialog> sits in the top layer, above the Bootstrap modal, even when it comes first in the DOM.
+        tools.executeScript("var d = document.createElement('dialog'); d.id = 'confirm';"
+                + "d.innerHTML = '<button id=ok>OK</button>'; document.body.prepend(d); d.showModal();");
+        JsonNode stacked = json.readTree(tools.getPageElements(By.cssSelector("#jobCode, #ok"), false, false, false,
+                20, 5));
+        assertEquals("dialog#confirm", stacked.get("openModal").asText());
+        assertTrue(stacked.get("matches").get(0).get("inModal").asBoolean(), stacked.toString());
+        assertTrue(stacked.get("matches").get(1).get("behindModal").asBoolean(), stacked.toString());
+        assertTrue(stacked.get("matches").get(2).get("behindModal").asBoolean(), stacked.toString());
     }
 
     /** Page source, scripts and styles go to a file, and the tool result says only where it is. */

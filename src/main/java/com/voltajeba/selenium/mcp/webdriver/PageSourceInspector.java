@@ -72,10 +72,15 @@ public class PageSourceInspector {
             return JSON.stringify(result);
             """;
 
-    private static final String ADD_STATE_FN = ClickabilityChecker.STATE_FN + """
+    private static final String ADD_STATE_FN = ClickabilityChecker.STATE_FN + ModalScope.MODAL_FN + """
+            var openModal = findOpenModal();
+
             function addState(node, el) {
                 var state = interactState(el, false);
                 for (var k in state) node[k] = state[k];
+                var position = modalPosition(el, openModal);
+                if (position === 'in') node.inModal = true;
+                else if (position === 'behind') node.behindModal = true;
             }
             """;
 
@@ -201,12 +206,14 @@ public class PageSourceInspector {
                 results.push(entry);
             }
 
-            return JSON.stringify({
+            var response = {
                 totalMatches: totalMatches,
                 returnedMatches: results.length,
-                truncated: truncated,
-                matches: results
-            });
+                truncated: truncated
+            };
+            if (openModal) response.openModal = shortDescription(openModal);
+            response.matches = results;
+            return JSON.stringify(response);
             """;
 
     private final WebDriver driver;

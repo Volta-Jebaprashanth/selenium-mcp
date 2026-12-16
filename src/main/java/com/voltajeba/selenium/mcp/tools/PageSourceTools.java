@@ -23,7 +23,10 @@ public class PageSourceTools {
     private static final String STATE_DESC = "visible, enabled and clickable (true/false; clickable means displayed, "
             + "enabled and not covered by another element, which is then named in coveredBy, e.g. a loading overlay). "
             + "An element outside the viewport gets offscreen:true and no clickable flag, since what covers it isn't "
-            + "known until it is scrolled to - use isClickable for that.";
+            + "known until it is scrolled to - use isClickable for that. While a modal or dialog is open (.modal.show, "
+            + "[role=dialog], [aria-modal=true], <dialog open>), the response names it in openModal and these "
+            + "elements also get inModal:true or behindModal:true (outside it) - a locator whose first match is "
+            + "behindModal hits the page behind the popup in a test too, so scope it to the dialog.";
     private static final int DEFAULT_MAX_DEPTH = 20;
     private static final int DEFAULT_LIMIT = 50;
 
@@ -91,10 +94,10 @@ public class PageSourceTools {
             + "else is nearby (e.g. a <label> right before an <input>) without walking the whole ancestor chain. "
             + "\n- includeDescendants=true expands each match's own children (respecting maxDepth) - for a locator "
             + "that targets a container (e.g. a <form> or <div>) rather than a leaf element like <input>. "
-            + "\n\nThe response is {totalMatches, returnedMatches, truncated, matches}; matches are capped by limit "
-            + "(default 50). With no locator, matches is the single <body> entry with its descendants. A result over "
-            + "20,000 characters (by default) is saved to a file under .selenium-mcp instead: you get its path and "
-            + "those counts, and search it with your file tools.")
+            + "\n\nThe response is {totalMatches, returnedMatches, truncated[, openModal], matches}; matches are "
+            + "capped by limit (default 50). With no locator, matches is the single <body> entry with its "
+            + "descendants. A result over 20,000 characters (by default) is saved to a file under .selenium-mcp "
+            + "instead: you get its path and those counts, and search it with your file tools.")
     public String getPageElements(
             @McpToolParam(description = LOCATOR_TYPE_DESC + " Omit, with locatorValue, for the whole page.",
                     required = false)
