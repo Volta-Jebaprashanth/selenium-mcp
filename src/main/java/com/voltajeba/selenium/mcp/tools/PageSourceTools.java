@@ -27,6 +27,12 @@ public class PageSourceTools {
             + "[role=dialog], [aria-modal=true], <dialog open>), the response names it in openModal and these "
             + "elements also get inModal:true or behindModal:true (outside it) - a locator whose first match is "
             + "behindModal hits the page behind the popup in a test too, so scope it to the dialog.";
+    private static final String VISIBLE_ONLY_DESC = "Only return matches that are visible, applied before limit; "
+            + "totalMatches still counts every match and visibleMatches the visible ones. Defaults to false. "
+            + "Visible is each match's visible flag (non-zero size, not visibility:hidden, not opacity:0), which can "
+            + "differ from Selenium's isDisplayed used by the action tools' visibleOnly: e.g. an <option> of a "
+            + "closed <select> is not visible here but displayed to Selenium. Filters the matches only, not their "
+            + "ancestors, siblings or descendants.";
     private static final int DEFAULT_MAX_DEPTH = 20;
     private static final int DEFAULT_LIMIT = 50;
 
@@ -94,8 +100,11 @@ public class PageSourceTools {
             + "else is nearby (e.g. a <label> right before an <input>) without walking the whole ancestor chain. "
             + "\n- includeDescendants=true expands each match's own children (respecting maxDepth) - for a locator "
             + "that targets a container (e.g. a <form> or <div>) rather than a leaf element like <input>. "
-            + "\n\nThe response is {totalMatches, returnedMatches, truncated[, openModal], matches}; matches are "
-            + "capped by limit (default 50). With no locator, matches is the single <body> entry with its "
+            + "\n\nThe response is {totalMatches[, visibleMatches], returnedMatches, truncated[, openModal], "
+            + "matches}; matches are capped by limit (default 50), after the visibleOnly filter when it is on. "
+            + "Attribute values over 200 characters are cut, with the number of characters left out, and a data: "
+            + "URL (an inline icon's src) keeps only its header and length; id, name, type, role, for and "
+            + "data-testid are never cut. With no locator, matches is the single <body> entry with its "
             + "descendants. A result over 20,000 characters (by default) is saved to a file under .selenium-mcp "
             + "instead: you get its path and those counts, and search it with your file tools.")
     public String getPageElements(
@@ -120,11 +129,16 @@ public class PageSourceTools {
                     + "are reported as childrenTruncated: <count>. Defaults to 20.", required = false)
             Integer maxDepth,
             @McpToolParam(description = "Max number of matches to return. Defaults to 50.", required = false)
-            Integer limit) {
+            Integer limit,
+            @McpToolParam(description = VISIBLE_ONLY_DESC, required = false)
+            Boolean visibleOnly) {
         boolean noType = locatorType == null || locatorType.isBlank();
         boolean noValue = locatorValue == null || locatorValue.isBlank();
         if (noType != noValue) {
             return "Give both locatorType and locatorValue, or neither for the whole page.";
+        }
+        if (noType && Boolean.TRUE.equals(visibleOnly)) {
+            return "visibleOnly filters the matches of a locator: give locatorType and locatorValue too.";
         }
         synchronized (sessions) {
             Tools tools = sessions.active();
@@ -137,7 +151,8 @@ public class PageSourceTools {
                 }
                 String result = tools.getPageElements(locatorType, locatorValue,
                         Boolean.TRUE.equals(includeAncestors), Boolean.TRUE.equals(includeDescendants),
-                        Boolean.TRUE.equals(includeSiblings), depth, limit == null ? DEFAULT_LIMIT : limit);
+                        Boolean.TRUE.equals(includeSiblings), depth, limit == null ? DEFAULT_LIMIT : limit,
+                        Boolean.TRUE.equals(visibleOnly));
                 return snapshots.deliverIfLarge(PageSnapshotFiles.Kind.MATCHING_ELEMENTS, result, tools,
                         "To get it directly instead, narrow the query: a more specific locator, a lower limit, or "
                                 + "fewer of includeAncestors/includeSiblings/includeDescendants.");

@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -33,7 +34,8 @@ class PageSourceInspectorTest {
     @Test
     void matchesBeyondTheLimitAreDroppedAndReportedAsTruncated() {
         when(driver.findElements(By.cssSelector("li"))).thenReturn(List.of(a, b, c));
-        when(js.executeScript(anyString(), eq(List.of(a, b)), eq(true), eq(false), eq(true), eq(5), eq(3), eq(true)))
+        when(js.executeScript(anyString(), eq(List.of(a, b)), eq(true), eq(false), eq(true), eq(5), eq(3), eq(true),
+                isNull()))
                 .thenReturn("{\"totalMatches\":3}");
 
         assertEquals("{\"totalMatches\":3}", inspector.getElements("css", "li", true, false, true, 5, 2));
@@ -45,15 +47,37 @@ class PageSourceInspectorTest {
 
         inspector.getElements(By.id("x"), false, true, false, 20, 2);
 
-        verify(js).executeScript(anyString(), eq(List.of(a, b)), eq(false), eq(true), eq(false), eq(20), eq(2), eq(false));
+        verify(js).executeScript(anyString(), eq(List.of(a, b)), eq(false), eq(true), eq(false), eq(20), eq(2), eq(false),
+                isNull());
     }
 
     @Test
     void noLocatorAsksTheScriptForTheWholePageToTheGivenDepth() {
-        when(js.executeScript(anyString(), isNull(), eq(false), eq(true), eq(false), eq(3), eq(1), eq(false)))
+        when(js.executeScript(anyString(), isNull(), eq(false), eq(true), eq(false), eq(3), eq(1), eq(false),
+                isNull()))
                 .thenReturn("{}");
 
         assertEquals("{}", inspector.getElements(3));
         assertEquals("{}", inspector.getElements((String) null, null, true, false, true, 3, 50));
+    }
+
+    @Test
+    void visibleOnlyPassesEveryMatchSoTheScriptFiltersBeforeTheLimit() {
+        when(driver.findElements(By.cssSelector("li"))).thenReturn(List.of(a, b, c));
+
+        inspector.getElements("css", "li", false, false, false, 20, 1, true);
+
+        // Not cut to the limit in Java, since the first match may be hidden: the script applies the limit of 1.
+        verify(js).executeScript(anyString(), eq(List.of(a, b, c)), eq(false), eq(false), eq(false), eq(20), eq(3),
+                eq(false), eq(1));
+        verify(a, never()).isDisplayed();
+    }
+
+    @Test
+    void visibleOnlyIsIgnoredForTheWholePage() {
+        when(js.executeScript(anyString(), isNull(), eq(false), eq(true), eq(false), eq(20), eq(1), eq(false),
+                isNull())).thenReturn("{}");
+
+        assertEquals("{}", inspector.getElements((By) null, false, false, false, 20, 50, true));
     }
 }

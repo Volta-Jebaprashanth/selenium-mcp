@@ -250,6 +250,19 @@ public class Tools {
                 locatorType, locatorValue, includeAncestors, includeDescendants, includeSiblings, maxDepth, limit);
     }
 
+    public String getPageElements(By locator, boolean includeAncestors, boolean includeDescendants,
+                                  boolean includeSiblings, int maxDepth, int limit, boolean visibleOnly) {
+        return requirePageSourceInspector().getElements(
+                locator, includeAncestors, includeDescendants, includeSiblings, maxDepth, limit, visibleOnly);
+    }
+
+    public String getPageElements(String locatorType, String locatorValue, boolean includeAncestors,
+                                  boolean includeDescendants, boolean includeSiblings, int maxDepth, int limit,
+                                  boolean visibleOnly) {
+        return requirePageSourceInspector().getElements(locatorType, locatorValue, includeAncestors,
+                includeDescendants, includeSiblings, maxDepth, limit, visibleOnly);
+    }
+
     // -- Element interaction --
 
     public void click(By locator) {

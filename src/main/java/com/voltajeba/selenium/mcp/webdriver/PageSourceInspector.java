@@ -75,8 +75,9 @@ public class PageSourceInspector {
     private static final String ADD_STATE_FN = ClickabilityChecker.STATE_FN + ModalScope.MODAL_FN + """
             var openModal = findOpenModal();
 
-            function addState(node, el) {
-                var state = interactState(el, false);
+            // state: interactState(el, false), when the caller has it already.
+            function addState(node, el, state) {
+                if (!state) state = interactState(el, false);
                 for (var k in state) node[k] = state[k];
                 var position = modalPosition(el, openModal);
                 if (position === 'in') node.inModal = true;
@@ -94,16 +95,32 @@ public class PageSourceInspector {
             var maxDepth = arguments[4] || 20;
             var totalMatches = arguments[5];
             var truncated = arguments[6];
+            // A number: keep only visible matches, then up to this many of them. null: no filter.
+            var visibleLimit = arguments[7];
 
             var SKIP_TAGS = {SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1};
             var NOTABLE_ATTRS = ['id', 'class', 'name', 'type', 'href', 'src', 'value', 'placeholder',
                 'role', 'alt', 'title', 'for', 'target', 'data-testid', 'aria-label', 'aria-hidden',
                 'disabled', 'checked', 'selected', 'readonly'];
+            // Values a locator is built from verbatim: never shortened.
+            var FULL_ATTRS = {id: 1, name: 1, type: 1, role: 1, 'for': 1, 'data-testid': 1};
+            var MAX_ATTR = 200;
 
             function truncate(s, n) {
                 if (!s) return '';
                 s = s.replace(/\\s+/g, ' ').trim();
                 return s.length > n ? s.slice(0, n) + '...' : s;
+            }
+
+            // An inline icon's base64 src is kilobytes of noise: keep the data: header and the size.
+            function attrValue(attr, v) {
+                if (FULL_ATTRS[attr]) return v;
+                if (/^data:/i.test(v)) {
+                    var comma = v.indexOf(',');
+                    var head = comma >= 0 && comma < MAX_ATTR ? v.slice(0, comma + 1) : 'data:';
+                    return head + '...(' + v.length + ' chars)';
+                }
+                return v.length > MAX_ATTR ? v.slice(0, MAX_ATTR) + '...(+' + (v.length - MAX_ATTR) + ' chars)' : v;
             }
 
             function directText(el) {
@@ -120,7 +137,7 @@ public class PageSourceInspector {
                 for (var i = 0; i < NOTABLE_ATTRS.length; i++) {
                     var attr = NOTABLE_ATTRS[i];
                     var v = el.getAttribute(attr);
-                    if (v !== null && v !== '') node[attr] = v;
+                    if (v !== null && v !== '') node[attr] = attrValue(attr, v);
                 }
                 var text = directText(el);
                 if (text) node.text = text;
@@ -183,15 +200,24 @@ public class PageSourceInspector {
                 return result;
             }
 
+            var filtering = visibleLimit !== null && visibleLimit !== undefined;
+            var visibleMatches = 0;
             var results = [];
             for (var i = 0; i < matches.length; i++) {
                 var el = matches[i];
+                var state = null;
+                if (filtering) {
+                    state = interactState(el, false);
+                    if (!state.visible) continue;
+                    visibleMatches++;
+                    if (results.length >= visibleLimit) continue;
+                }
                 var entry = describe(el);
                 if (wholePage) {
                     delete entry.siblingIndex;
                     delete entry.siblingCount;
                 } else {
-                    addState(entry, el);
+                    addState(entry, el, state);
                 }
                 if (includeAncestors) entry.ancestors = buildAncestors(el);
                 if (includeSiblings) entry.siblings = buildSiblings(el);
@@ -206,11 +232,13 @@ public class PageSourceInspector {
                 results.push(entry);
             }
 
-            var response = {
-                totalMatches: totalMatches,
-                returnedMatches: results.length,
-                truncated: truncated
-            };
+            var response = {totalMatches: totalMatches};
+            if (filtering) {
+                response.visibleMatches = visibleMatches;
+                truncated = visibleMatches > visibleLimit;
+            }
+            response.returnedMatches = results.length;
+            response.truncated = truncated;
             if (openModal) response.openModal = shortDescription(openModal);
             response.matches = results;
             return JSON.stringify(response);
@@ -234,7 +262,7 @@ public class PageSourceInspector {
 
     /** The whole page: one entry for {@code <body>} with its descendants, down to {@code maxDepth}. */
     public String getElements(int maxDepth) {
-        return (String) js().executeScript(ELEMENTS_JS, null, false, true, false, maxDepth, 1, false);
+        return (String) js().executeScript(ELEMENTS_JS, null, false, true, false, maxDepth, 1, false, null);
     }
 
     /**
@@ -243,22 +271,45 @@ public class PageSourceInspector {
      */
     public String getElements(By locator, boolean includeAncestors, boolean includeDescendants,
                               boolean includeSiblings, int maxDepth, int limit) {
+        return getElements(locator, includeAncestors, includeDescendants, includeSiblings, maxDepth, limit, false);
+    }
+
+    /**
+     * As {@link #getElements(By, boolean, boolean, boolean, int, int)}; with {@code visibleOnly}, only matches
+     * whose {@code visible} flag ({@link ClickabilityChecker}'s definition) is true, with {@code limit} applied
+     * after that filter. The filter runs in the page, in the same script call: one {@code isDisplayed()}
+     * round trip per match, as {@link FilteredBy} makes, is hundreds of calls for a broad locator.
+     */
+    public String getElements(By locator, boolean includeAncestors, boolean includeDescendants,
+                              boolean includeSiblings, int maxDepth, int limit, boolean visibleOnly) {
         if (locator == null) {
             return getElements(maxDepth);
         }
         List<WebElement> matches = driver.findElements(locator);
         int total = matches.size();
+        if (visibleOnly) {
+            return (String) js().executeScript(ELEMENTS_JS,
+                    matches, includeAncestors, includeDescendants, includeSiblings, maxDepth, total, false, limit);
+        }
         boolean truncated = total > limit;
         List<WebElement> limited = truncated ? matches.subList(0, limit) : matches;
         return (String) js().executeScript(ELEMENTS_JS,
-                limited, includeAncestors, includeDescendants, includeSiblings, maxDepth, total, truncated);
+                limited, includeAncestors, includeDescendants, includeSiblings, maxDepth, total, truncated, null);
     }
 
     /** As {@link #getElements(By, boolean, boolean, boolean, int, int)}; a null locator type means the whole page. */
     public String getElements(String locatorType, String locatorValue, boolean includeAncestors,
                               boolean includeDescendants, boolean includeSiblings, int maxDepth, int limit) {
+        return getElements(locatorType, locatorValue, includeAncestors, includeDescendants, includeSiblings,
+                maxDepth, limit, false);
+    }
+
+    /** As {@link #getElements(By, boolean, boolean, boolean, int, int, boolean)}; a null locator type means the whole page. */
+    public String getElements(String locatorType, String locatorValue, boolean includeAncestors,
+                              boolean includeDescendants, boolean includeSiblings, int maxDepth, int limit,
+                              boolean visibleOnly) {
         return getElements(locatorType == null ? null : locators.toBy(locatorType, locatorValue),
-                includeAncestors, includeDescendants, includeSiblings, maxDepth, limit);
+                includeAncestors, includeDescendants, includeSiblings, maxDepth, limit, visibleOnly);
     }
 
     private JavascriptExecutor js() {

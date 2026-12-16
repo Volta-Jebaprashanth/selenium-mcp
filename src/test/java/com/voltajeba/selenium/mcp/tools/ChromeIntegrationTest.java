@@ -86,6 +86,24 @@ class ChromeIntegrationTest {
             </body></html>
             """;
 
+    // Run 2's traps for getPageElements: an icon whose src is kilobytes of base64, and a menu whose hidden
+    // dropdown items come before the visible ones.
+    private static final String LONG_ID = "id-" + "x".repeat(250);
+    private static final String INSPECT_PAGE = """
+            <!doctype html><html><head><link rel="icon" href="data:,"><title>inspect</title></head><body>
+              <img id="addNew" title="Add New" alt="Add Button" src="data:image/png;base64,%s">
+              <a id="%s" href="/report?%s" title="%s">long</a>
+              <ul>
+                <li class="item" id="h1" style="display:none">hidden 1</li>
+                <li class="item" id="h2" style="visibility:hidden">hidden 2</li>
+                <li class="item" id="h3" style="opacity:0">hidden 3</li>
+                <li class="item" id="v1">visible 1</li>
+                <li class="item" id="v2">visible 2</li>
+              </ul>
+              <select id="status"><option>F - FUTURE</option><option>A - ACTIVE</option></select>
+            </body></html>
+            """.formatted("A".repeat(6000), LONG_ID, "q=" + "y".repeat(300), "t".repeat(250));
+
     private static HttpServer server;
     private static BrowserSessions sessions;
     private static Tools tools;
@@ -101,6 +119,7 @@ class ChromeIntegrationTest {
                 case "/controls" -> CONTROLS_PAGE;
                 case "/overlay" -> OVERLAY_PAGE;
                 case "/modal" -> MODAL_PAGE;
+                case "/inspect" -> INSPECT_PAGE;
                 default -> PAGE;
             };
             byte[] body = (api ? "{\"ok\":true}" : page).getBytes(StandardCharsets.UTF_8);
@@ -273,6 +292,60 @@ class ChromeIntegrationTest {
     }
 
     @Test
+    void pageElementsShortenLongAttributeValuesButNotLocatorOnes() throws Exception {
+        tools.navigateTo(baseUrl + "/inspect");
+        ObjectMapper json = new ObjectMapper();
+
+        JsonNode icon = json.readTree(tools.getPageElements(By.id("addNew"), false, false, false, 20, 5))
+                .get("matches").get(0);
+        assertEquals("data:image/png;base64,...(6022 chars)", icon.get("src").asText());
+        assertEquals("Add New", icon.get("title").asText());
+
+        JsonNode link = json.readTree(tools.getPageElements(By.tagName("a"), false, false, false, 20, 5))
+                .get("matches").get(0);
+        assertEquals(LONG_ID, link.get("id").asText());
+        assertEquals("t".repeat(200) + "...(+50 chars)", link.get("title").asText());
+        assertTrue(link.get("href").asText().endsWith("...(+110 chars)"), link.toString());
+
+        // The whole page, ancestors and siblings go through the same shortening.
+        String page = tools.getPageElements(20);
+        assertTrue(page.length() < 6000, page);
+        assertTrue(page.contains("data:image/png;base64,...(6022 chars)"), page);
+    }
+
+    @Test
+    void pageElementsVisibleOnlyFiltersBeforeTheLimitAndKeepsTheTotal() throws Exception {
+        tools.navigateTo(baseUrl + "/inspect");
+        ObjectMapper json = new ObjectMapper();
+
+        JsonNode all = json.readTree(tools.getPageElements(By.className("item"), false, false, false, 20, 1));
+        assertFalse(all.has("visibleMatches"), all.toString());
+        assertEquals("h1", all.get("matches").get(0).get("id").asText());
+
+        JsonNode visible = json.readTree(tools.getPageElements(By.className("item"), false, false, false, 20, 1, true));
+        assertEquals(5, visible.get("totalMatches").asInt());
+        assertEquals(2, visible.get("visibleMatches").asInt());
+        assertEquals(1, visible.get("returnedMatches").asInt());
+        assertTrue(visible.get("truncated").asBoolean());
+        JsonNode first = visible.get("matches").get(0);
+        assertEquals("v1", first.get("id").asText());
+        assertTrue(first.get("visible").asBoolean(), first.toString());
+
+        // The documented difference from the action tools' visibleOnly: Selenium calls a closed <select>'s
+        // options displayed, while they have no box of their own.
+        JsonNode options = json.readTree(tools.getPageElements("tagName", "option", false, false, false, 20, 5, true));
+        assertEquals(2, options.get("totalMatches").asInt());
+        assertEquals(0, options.get("visibleMatches").asInt());
+        assertTrue(tools.getDriver().findElement(By.tagName("option")).isDisplayed());
+
+        PageSourceTools pageTools = new PageSourceTools(sessions, new PageSnapshotFiles("inline", ""));
+        assertTrue(pageTools.getPageElements(null, null, null, null, null, null, null, true)
+                .startsWith("visibleOnly filters the matches of a locator"));
+        assertTrue(pageTools.getPageElements("className", "item", null, null, null, null, null, true)
+                .contains("\"visibleMatches\":2"));
+    }
+
+    @Test
     void pageElementsMarkMatchesInsideAndBehindTheOpenModal() throws Exception {
         tools.navigateTo(baseUrl + "/modal");
         ObjectMapper json = new ObjectMapper();
@@ -318,17 +391,17 @@ class ChromeIntegrationTest {
     void pageElementsWithoutALocatorIsTheWholePage(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
             throws Exception {
         PageSourceTools direct = new PageSourceTools(sessions, new PageSnapshotFiles("file", dir.toString()));
-        JsonNode page = new ObjectMapper().readTree(direct.getPageElements(null, null, null, null, null, null, null));
+        JsonNode page = new ObjectMapper().readTree(direct.getPageElements(null, null, null, null, null, null, null, null));
         JsonNode body = page.get("matches").get(0);
         assertEquals("body", body.get("tag").asText());
         assertFalse(body.has("siblingIndex") || body.has("clickable"), body.toString());
         assertTrue(body.get("descendants").toString().contains("\"first\""), body.toString());
 
         assertEquals("Give both locatorType and locatorValue, or neither for the whole page.",
-                direct.getPageElements("css", null, null, null, null, null, null));
+                direct.getPageElements("css", null, null, null, null, null, null, null));
 
         PageSourceTools spilling = new PageSourceTools(sessions, new PageSnapshotFiles("file", dir.toString(), 100));
-        String saved = spilling.getPageElements(null, null, null, null, null, null, null);
+        String saved = spilling.getPageElements(null, null, null, null, null, null, null, null);
         assertTrue(saved.startsWith("Page elements: ") && saved.contains("Saved to " + dir), saved);
         assertFalse(saved.contains("\"first\""), saved);
         java.nio.file.Path file = java.nio.file.Path.of(
