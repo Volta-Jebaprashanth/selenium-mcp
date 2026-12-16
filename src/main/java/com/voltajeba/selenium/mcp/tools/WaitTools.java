@@ -275,8 +275,9 @@ public class WaitTools {
             @McpToolParam(description = "Max seconds the network wait may take before carrying on. Defaults to 10.", required = false)
             Integer networkTimeoutSeconds,
             @McpToolParam(description = "After each action (and the network wait), wait until no CSS transition/animation "
-                    + "or Web Animation has run for this many milliseconds, e.g. 300. Animations that repeat forever "
-                    + "(spinners) are ignored. 0 or omitted: no animation wait.", required = false)
+                    + "or Web Animation has run for this many milliseconds, e.g. 300. Ignored: animations that repeat forever "
+                    + "(spinners), ones under 150 ms, and colour/shadow/outline-only transitions (focus rings, hover). "
+                    + "0 or omitted: no animation wait.", required = false)
             Long animationIdleMillis,
             @McpToolParam(description = "Max seconds the animation wait may take before carrying on. Defaults to 10.", required = false)
             Integer animationTimeoutSeconds,

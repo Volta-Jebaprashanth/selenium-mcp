@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.TimeoutException;
 import org.openqa.selenium.WebDriver;
 import com.voltajeba.selenium.mcp.webdriver.AutoWaitSettings;
@@ -28,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,7 +53,14 @@ class ChromeAutoWaitIntegrationTest {
               #box.on { opacity: 1; }
               #spinner { width: 10px; height: 10px; animation: spin 1s linear infinite; }
               @keyframes spin { to { transform: rotate(360deg); } }
+              #field { border: 1px solid gray; transition: box-shadow 300ms, border-color 300ms; }
+              #field.typed { box-shadow: 0 0 0 3px blue; border-color: blue; }
+              #blip { opacity: 0; transition: opacity 100ms; }
+              #blip.on { opacity: 1; }
             </style></head><body>
+              <input id="field" oninput="this.classList.add('typed')">
+              <button id="flash" onclick="document.getElementById('blip').classList.add('on')">Flash</button>
+              <div id="blip">blip</div>
               <button id="load" onclick="setTimeout(() => fetch('/api/slow').then(r => r.text())
                   .then(t => document.getElementById('out').textContent = t), 50)">Load</button>
               <button id="hang" onclick="fetch('/api/hang?token=secret')">Hang</button>
@@ -141,7 +150,59 @@ class ChromeAutoWaitIntegrationTest {
         assertEquals("1", tools.getCssValue(By.id("box"), "opacity"));
         WaitRecord record = tools.getLastWaitRecord();
         assertTrue(record.animations() >= 1, record.toString());
+        assertTrue(record.needsWait(), "a fade-in is what a click right after it would trip over");
         assertFalse(record.animationTimedOut(), "the infinite spinner should not keep the page busy");
+    }
+
+    @Test
+    void aRestyleOnlyTransitionNeedsNoWait() {
+        tools.setAutoWait(settings(0, 0, 200, List.of()));
+
+        tools.sendKeys(By.id("field"), "abc");
+
+        // the ring is mid-transition: the step no longer waits for it to finish
+        assertFalse("none".equals(tools.getCssValue(By.id("field"), "box-shadow")), "the focus ring should have started");
+        WaitRecord record = tools.getLastWaitRecord();
+        assertEquals(0, record.animations(), record.toString());
+        assertFalse(record.needsWait(), record.toString());
+    }
+
+    @Test
+    void aTransitionShorterThanANextCallNeedsNoWait() {
+        tools.setAutoWait(settings(0, 0, 200, List.of()));
+
+        tools.click(By.id("flash"));
+
+        WaitRecord record = tools.getLastWaitRecord();
+        assertEquals(0, record.animations(), record.toString());
+        assertFalse(record.needsWait(), record.toString());
+    }
+
+    @Test
+    void theWaitsHelperIgnoresRestyleOnlyTransitionsToo(@TempDir Path dir) throws Exception {
+        compileHelper(dir, settings(0, 300, 200, List.of()));
+        Tools own = sessions.open("restyle", t -> t.openBrowser("chrome", new BrowserOptions(true, false, "800x600", null)));
+        WebDriver driver = own.getDriver();
+        driver.get(baseUrl + "/");
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{dir.toUri().toURL()}, getClass().getClassLoader())) {
+            Class<?> waits = loader.loadClass("Waits");
+            waits.getMethod("install", WebDriver.class).invoke(null, driver);
+            driver.findElement(By.id("field")).sendKeys("abc");
+            waits.getMethod("animationsIdle", WebDriver.class).invoke(null, driver);
+
+            Object status = ((JavascriptExecutor) driver).executeScript("return window.__seleniumMcpWait.status(0, 0);");
+            assertEquals(0L, ((Map<?, ?>) status).get("animations"), String.valueOf(status));
+        } finally {
+            sessions.close("restyle");
+        }
+    }
+
+    private static void compileHelper(Path dir, AutoWaitSettings settings) throws Exception {
+        Files.writeString(dir.resolve("Waits.java"), tools.generateWaitsHelper(settings));
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        int status = compiler.run(null, null, null, "-classpath", System.getProperty("java.class.path"),
+                "-d", dir.toString(), dir.resolve("Waits.java").toString());
+        assertEquals(0, status, "generated Waits helper did not compile");
     }
 
     @Test
@@ -213,12 +274,7 @@ class ChromeAutoWaitIntegrationTest {
 
     @Test
     void theGeneratedWaitsHelperWaitsLikeTheSession(@TempDir Path dir) throws Exception {
-        AutoWaitSettings settings = settings(0, 300, 200, List.of());
-        Files.writeString(dir.resolve("Waits.java"), tools.generateWaitsHelper(settings));
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        int status = compiler.run(null, null, null, "-classpath", System.getProperty("java.class.path"),
-                "-d", dir.toString(), dir.resolve("Waits.java").toString());
-        assertEquals(0, status, "generated Waits helper did not compile");
+        compileHelper(dir, settings(0, 300, 200, List.of()));
 
         // A browser of its own, so the helper's tracker registration doesn't outlive this test in the shared one.
         Tools own = sessions.open("helper", t -> t.openBrowser("chrome", new BrowserOptions(true, false, "800x600", null)));

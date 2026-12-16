@@ -124,7 +124,8 @@ public class WaitCodeGenerator {
 
                     /**
                      * Waits until no CSS transition/animation or Web Animation has run for idleMillis, counted
-                     * from now. Animations that repeat forever (spinners) are left out.
+                     * from now. Left out: animations that repeat forever (spinners), ones under 150 ms, and
+                     * transitions of colours, shadows and outlines only (focus rings, hover styles).
                      */
                     public static void animationsIdle(WebDriver driver, long idleMillis, Duration timeout) {
                         settle(driver, "animations", "animationsIdle", idleMillis, timeout);

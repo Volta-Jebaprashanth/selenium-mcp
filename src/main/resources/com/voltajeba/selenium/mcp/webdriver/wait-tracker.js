@@ -97,20 +97,60 @@
         };
     }
 
-    // Repeating animations (spinners, pulsing badges) never finish, so they are left out; a loading
-    // spinner is covered by the network wait instead.
-    function repeatsForever(event) {
-        if (event.type !== 'animationstart' || !event.target || !window.getComputedStyle) return false;
-        return String(window.getComputedStyle(event.target).animationIterationCount).indexOf('infinite') >= 0;
+    // Which animations a test has to wait for. Left out:
+    // - repeating ones (spinners, pulsing badges), which never finish; the network wait covers a
+    //   loading spinner instead;
+    // - ones over in under SHORT_MILLIS (delay included), shorter than a test's next WebDriver call;
+    // - transitions that only restyle an element (focus rings, hover colours): nothing moves, appears
+    //   or becomes clickable, so nothing in a test waits on them. Fades and slides (opacity,
+    //   transform, sizes, positions) still count.
+    var SHORT_MILLIS = 150;
+    var RESTYLE_ONLY = /^(color|background-color|border-(top|right|bottom|left)-color|outline-(color|style|width|offset)|box-shadow|text-shadow|text-decoration-color|caret-color|fill|stroke)$/;
+
+    function counts(animation) {
+        if (animation.transitionProperty && RESTYLE_ONLY.test(animation.transitionProperty)) return false;
+        var timing = animation.effect && animation.effect.getComputedTiming ? animation.effect.getComputedTiming() : null;
+        if (!timing) return true;
+        if (timing.iterations === Infinity) return false;
+        var end = typeof timing.endTime === 'number' ? timing.endTime : timing.activeDuration;
+        return !(typeof end === 'number' && end < SHORT_MILLIS);
+    }
+
+    // The same decision for an animation or transition event, through the Animation object behind it.
+    function eventCounts(event) {
+        var target = event.target;
+        var property = event.propertyName;
+        var name = event.animationName;
+        if (target && target.getAnimations && !event.pseudoElement) {
+            var animations = target.getAnimations();
+            for (var i = 0; i < animations.length; i++) {
+                var a = animations[i];
+                if (property ? a.transitionProperty === property : (name && a.animationName === name)) {
+                    return counts(a);
+                }
+            }
+        }
+        // Gone already (an end event) or on a pseudo-element: judge from the event itself.
+        if (property && RESTYLE_ONLY.test(property)) return false;
+        if (event.type === 'transitionend' || event.type === 'animationend') {
+            return event.elapsedTime * 1000 >= SHORT_MILLIS;
+        }
+        if (event.type === 'animationstart' && target && window.getComputedStyle) {
+            var style = window.getComputedStyle(target, event.pseudoElement || null);
+            return String(style.animationIterationCount).indexOf('infinite') < 0;
+        }
+        return true;
     }
 
     function animationStarted(event) {
-        if (repeatsForever(event)) return;
+        if (!eventCounts(event)) return;
         t.animations++;
         t.lastAnimation = Date.now();
     }
 
-    function animationEnded() {
+    // An animation left out of the count must not restart the idle window when it ends either.
+    function animationEnded(event) {
+        if (!eventCounts(event)) return;
         t.lastAnimation = Date.now();
     }
 
@@ -120,12 +160,11 @@
         document.addEventListener(type, animationEnded, true);
     });
 
+    // document.getAnimations() includes CSS transitions, so the same filter applies here.
     function runningAnimations() {
         if (!document.getAnimations) return 0;
         return document.getAnimations().filter(function (a) {
-            if (a.playState !== 'running') return false;
-            var timing = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
-            return !timing || timing.iterations !== Infinity;
+            return a.playState === 'running' && counts(a);
         }).length;
     }
 
