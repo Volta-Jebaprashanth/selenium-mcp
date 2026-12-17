@@ -156,12 +156,37 @@ public class PageSourceInspector {
                 return node;
             }
 
+            // An icon a test clicks that isInteractive can't see, as a React handler leaves no onclick: a named
+            // <img>/<svg>, or an <i>/<span> with a title or aria-label, showing a pointer cursor and not inside
+            // a control of its own. cursor is inherited (every span in a link has it), so the attribute check
+            // comes first and keeps getComputedStyle rare. Reporting only: isInteractive ships in the Waits
+            // helper and stays as it is.
+            function isPointerIcon(el) {
+                var tag = el.tagName.toUpperCase();
+                var named = null;
+                if (tag === 'IMG' || tag === 'SVG') {
+                    named = el.id || el.getAttribute('title') || el.getAttribute('alt') || el.getAttribute('aria-label');
+                } else if (tag === 'I' || tag === 'SPAN') {
+                    named = el.getAttribute('title') || el.getAttribute('aria-label');
+                }
+                if (!named || window.getComputedStyle(el).cursor !== 'pointer') return false;
+                for (var p = el.parentElement; p; p = p.parentElement) {
+                    if (isInteractive(p)) return false;
+                }
+                return true;
+            }
+
             function serializeDescendants(el, depth) {
                 if (!el || !el.tagName || SKIP_TAGS[el.tagName]) return null;
                 var node = describe(el);
                 delete node.siblingIndex;
                 delete node.siblingCount;
-                if (isInteractive(el)) addState(node, el);
+                if (isInteractive(el)) {
+                    addState(node, el);
+                } else if (isPointerIcon(el)) {
+                    node.pointerIcon = true;
+                    addState(node, el);
+                }
                 var childEls = el.children;
                 if (depth >= maxDepth) {
                     if (childEls.length) node.childrenTruncated = childEls.length;

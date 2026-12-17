@@ -123,6 +123,21 @@ class ChromeIntegrationTest {
             </body></html>
             """.formatted("A".repeat(6000), LONG_ID, "q=" + "y".repeat(300), "t".repeat(250));
 
+    // Run 2's toolbar: icons with React-style handlers (no onclick attribute) next to look-alikes that aren't
+    // clickable, and a span that only inherits the pointer from its link.
+    private static final String ICONS_PAGE = """
+            <!doctype html><html><head><link rel="icon" href="data:,"><title>icons</title></head><body>
+              <div id="toolbar">
+                <img id="save-button" title="Save" src="data:," width="16" height="16" style="cursor:pointer">
+                <img id="logo" src="data:," width="16" height="16">
+                <span class="fa fa-close" title="Close" style="cursor:pointer">x</span>
+                <span class="unnamed" style="cursor:pointer">plain</span>
+                <svg aria-label="Delete" width="10" height="10" style="cursor:pointer"></svg>
+                <a href="#x"><span title="In link">y</span></a>
+              </div>
+            </body></html>
+            """;
+
     // Run 1's hand-written locators: icons known only by title/alt, fields by their <label> or placeholder,
     // nav links by text, React-generated ids and classes, and an id repeated in the popup.
     private static final String LOCATE_PAGE = """
@@ -190,6 +205,7 @@ class ChromeIntegrationTest {
                 case "/inspect" -> INSPECT_PAGE;
                 case "/locate" -> LOCATE_PAGE;
                 case "/outline" -> OUTLINE_PAGE;
+                case "/icons" -> ICONS_PAGE;
                 default -> PAGE;
             };
             byte[] body = (api ? "{\"ok\":true}" : page).getBytes(StandardCharsets.UTF_8);
@@ -381,6 +397,37 @@ class ChromeIntegrationTest {
         String page = tools.getPageElements(20);
         assertTrue(page.length() < 6000, page);
         assertTrue(page.contains("data:image/png;base64,...(6022 chars)"), page);
+    }
+
+    @Test
+    void pageElementTreesFlagPointerCursorIconsAsInteractive() throws Exception {
+        tools.navigateTo(baseUrl + "/icons");
+        JsonNode toolbar = new ObjectMapper().readTree(tools.getPageElements(By.id("toolbar"), false, true, false, 20, 5))
+                .get("matches").get(0);
+        java.util.Map<String, JsonNode> nodes = new java.util.HashMap<>();
+        collectNodes(toolbar, nodes);
+
+        for (String icon : List.of("img#save-button", "span.Close", "svg.Delete")) {
+            JsonNode node = nodes.get(icon);
+            assertTrue(node.path("pointerIcon").asBoolean(), icon + ": " + node);
+            assertTrue(node.path("clickable").asBoolean(), icon + ": " + node);
+        }
+        // No pointer, no name, or the pointer inherited from a link: no flags. The link itself keeps its own.
+        for (String plain : List.of("img#logo", "span.unnamed", "span.In link")) {
+            JsonNode node = nodes.get(plain);
+            assertFalse(node.has("pointerIcon") || node.has("clickable"), plain + ": " + node);
+        }
+        assertTrue(nodes.get("a.").has("clickable") && !nodes.get("a.").has("pointerIcon"), nodes.get("a.").toString());
+    }
+
+    // Keys a match and its descendants by tag plus id, else tag plus title/aria-label/class.
+    private static void collectNodes(JsonNode node, java.util.Map<String, JsonNode> into) {
+        String tag = node.get("tag").asText();
+        String key = node.has("id") ? tag + "#" + node.get("id").asText()
+                : tag + "." + node.path("title").asText(node.path("aria-label").asText(node.path("class").asText()));
+        into.put(key, node);
+        for (JsonNode child : node.path("descendants")) collectNodes(child, into);
+        for (JsonNode child : node.path("children")) collectNodes(child, into);
     }
 
     @Test
