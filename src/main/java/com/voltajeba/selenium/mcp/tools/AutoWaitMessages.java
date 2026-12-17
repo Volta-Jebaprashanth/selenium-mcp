@@ -78,12 +78,12 @@ final class AutoWaitMessages {
     }
 
     /**
-     * @return a note on what the last action set off and what the generated test needs for it, then the
-     * toasts and alerts the page showed around it ({@link FeedbackNotes}), or an empty string when there is
-     * nothing to say
+     * @return a note on what the last action set off and what the generated test needs for it, then how it
+     * changed the URL ({@link UrlNotes}) and the toasts and alerts the page showed around it
+     * ({@link FeedbackNotes}), or an empty string when there is nothing to say
      */
     static String afterAction(Tools tools) {
-        return waitNote(tools) + FeedbackNotes.forLastStep(tools);
+        return waitNote(tools) + UrlNotes.forLastStep(tools) + FeedbackNotes.forLastStep(tools);
     }
 
     private static String waitNote(Tools tools) {

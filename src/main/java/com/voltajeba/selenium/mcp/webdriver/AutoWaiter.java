@@ -39,6 +39,12 @@ import java.util.function.Supplier;
  * Around every action it also hands the page to a {@link FeedbackObserver}, if it has one, which reports the
  * toasts and alerts the action showed. Neither runs a page script while a JavaScript alert is open, before or
  * after the action: the browser would dismiss the alert, which a plain Selenium test wouldn't do.
+ * <p>
+ * It also reads the URL before and after each action that succeeds (after the settle, when there is one), and
+ * records a {@link UrlChange} when they differ, so the agent can turn a route change into a {@code urlContains}
+ * wait. Like the page scripts, the URL isn't read while an alert is open, since that too would dismiss it.
+ * Under {@link AutoWaitSettings#NONE} a route that changes only after a response isn't seen yet when the action
+ * returns: no change is recorded then, which says nothing either way.
  */
 public class AutoWaiter {
 
@@ -60,6 +66,7 @@ public class AutoWaiter {
     private String initScriptId;
     private int steps;
     private WaitRecord last;
+    private UrlChange urlChange;
     private volatile Step current = Step.NONE;
 
     /**
@@ -76,6 +83,17 @@ public class AutoWaiter {
         public boolean running() {
             return number > 0 && endedAtMillis < 0;
         }
+    }
+
+    /**
+     * The page's URL changed across an action.
+     *
+     * @param step   the action's number, as in {@link Step#number()}
+     * @param action what the action did, as in {@link Step#action()}
+     * @param from   the URL before the action
+     * @param to     the URL after it, read after the settle
+     */
+    public record UrlChange(int step, String action, String from, String to) {
     }
 
     public AutoWaiter(WebDriver driver) {
@@ -141,13 +159,15 @@ public class AutoWaiter {
      */
     public void runCoverable(String action, Supplier<ElementInteractor.Covered> body) {
         last = null;
+        urlChange = null;
         Step previous = current;
         int number = steps + 1;
         current = new Step(number, action, -1);
         Boolean alertAfter = null;
         try {
             boolean tracking = settings.waitsAfterActions();
-            boolean alertBefore = (tracking || feedback != null) && alertOpen();
+            boolean alertBefore = alertOpen();
+            String urlBefore = alertBefore ? null : currentUrl();
             if (feedback != null) {
                 if (alertBefore) {
                     feedback.skipStep(current, previous);
@@ -160,12 +180,19 @@ public class AutoWaiter {
             }
             ElementInteractor.Covered covered = body.get();
             steps++;
-            alertAfter = (tracking || feedback != null) && alertOpen();
+            alertAfter = alertOpen();
             if (tracking) {
                 record(settle(action, covered, alertAfter));
             } else if (covered.by() != null) {
                 record(new WaitRecord(steps, action, covered.by(), covered.duration(), -1, -1,
                         Duration.ZERO, false, 0, List.of(), Duration.ZERO, false, false));
+            }
+            // checked again after a settle, since an alert can open while it polls
+            if (urlBefore != null && !alertAfter && !(tracking && alertOpen())) {
+                String urlAfter = currentUrl();
+                if (urlAfter != null && !urlAfter.equals(urlBefore)) {
+                    urlChange = new UrlChange(steps, action, urlBefore, urlAfter);
+                }
             }
         } finally {
             current = new Step(number, action, System.currentTimeMillis());
@@ -199,6 +226,14 @@ public class AutoWaiter {
     }
 
     /**
+     * @return how the URL changed across the last action, or {@code null} if it didn't, the action failed, or
+     * the URL couldn't be read without dismissing an alert
+     */
+    public UrlChange lastUrlChange() {
+        return urlChange;
+    }
+
+    /**
      * @return the last action started (still running, or finished and when), or {@link Step#NONE} before the first
      */
     public Step currentStep() {
@@ -224,6 +259,7 @@ public class AutoWaiter {
         records.clear();
         steps = 0;
         last = null;
+        urlChange = null;
     }
 
     /**
@@ -254,6 +290,18 @@ public class AutoWaiter {
             return false;
         } catch (RuntimeException e) {
             return false;
+        }
+    }
+
+    /**
+     * @return the page's URL, or {@code null} if it couldn't be read: reporting must never replace the action's
+     * own outcome
+     */
+    private String currentUrl() {
+        try {
+            return driver.getCurrentUrl();
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 

@@ -2,7 +2,9 @@ package com.voltajeba.selenium.mcp.webdriver;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
+import org.openqa.selenium.Alert;
 import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.NoAlertPresentException;
 import org.openqa.selenium.WebDriver;
 
 import java.time.Duration;
@@ -27,6 +29,13 @@ class AutoWaiterTest {
 
     private final List<String> scripts = new ArrayList<>();
     private final Deque<Object> statuses = new ArrayDeque<>();
+    /** Answers to getCurrentUrl, in order; then {@link #pageUrl}. */
+    private final Deque<String> urls = new ArrayDeque<>();
+    private String pageUrl;
+    /** If set, the page moves to this URL when the tracker's status is polled, as a route that follows a response. */
+    private String urlOnStatus;
+    private int urlReads;
+    private boolean alertOpen;
     private final WebDriver driver = mock(WebDriver.class, withSettings()
             .extraInterfaces(JavascriptExecutor.class)
             .defaultAnswer(invocation -> {
@@ -34,12 +43,30 @@ class AutoWaiterTest {
                 if (method.equals("manage")) {
                     return mock(WebDriver.Options.class, Answers.RETURNS_DEEP_STUBS);
                 }
+                if (method.equals("getCurrentUrl")) {
+                    urlReads++;
+                    return urls.isEmpty() ? pageUrl : urls.poll();
+                }
+                if (method.equals("switchTo")) {
+                    return mock(WebDriver.TargetLocator.class, alertCall -> {
+                        if (!alertCall.getMethod().getName().equals("alert")) {
+                            return null;
+                        }
+                        if (!alertOpen) {
+                            throw new NoAlertPresentException();
+                        }
+                        return mock(Alert.class);
+                    });
+                }
                 if (!method.equals("executeScript")) {
                     return null;
                 }
                 String script = invocation.getArgument(0);
                 scripts.add(script);
                 if (script.contains("t.status(")) {
+                    if (urlOnStatus != null) {
+                        pageUrl = urlOnStatus;
+                    }
                     Object next = statuses.isEmpty() ? status(true, true, 0, 0, 0) : statuses.poll();
                     return next == NO_TRACKER ? null : next;
                 }
@@ -166,6 +193,72 @@ class AutoWaiterTest {
 
         assertEquals(1, waiter.records().size());
         assertEquals(1, waiter.lastRecord().step());
+    }
+
+    @Test
+    void aUrlThatChangesAcrossAnActionIsRecordedUnderEveryStrategy() {
+        urls.add("https://app.test/index.html#/login");
+        urls.add("https://app.test/index.html#/swms/appinfo");
+
+        waiter.run("click By.id: login", () -> { });
+
+        AutoWaiter.UrlChange change = waiter.lastUrlChange();
+        assertEquals(1, change.step());
+        assertEquals("click By.id: login", change.action());
+        assertEquals("https://app.test/index.html#/login", change.from());
+        assertEquals("https://app.test/index.html#/swms/appinfo", change.to());
+        assertTrue(scripts.isEmpty(), "reading the URL runs no page script");
+
+        urls.add("https://app.test/a");
+        urls.add("https://app.test/a");
+        waiter.run("click By.id: stay", () -> { });
+        assertNull(waiter.lastUrlChange(), "an unchanged URL records nothing, and the last change is cleared");
+    }
+
+    @Test
+    void theUrlIsReadAfterTheSettle() {
+        pageUrl = "https://app.test/#/a";
+        urlOnStatus = "https://app.test/#/b";
+
+        waiter.run("click By.id: go", () -> { });
+        assertNull(waiter.lastUrlChange(), "with no settle, a route that changes after a response isn't seen yet");
+
+        waiter.apply(settings(200, 0));
+        pageUrl = "https://app.test/#/a";
+        statuses.add(status(false, true, 1, 1, 0));
+        statuses.add(status(true, true, 0, 1, 0));
+        waiter.run("click By.id: go", () -> { });
+
+        assertEquals("https://app.test/#/b", waiter.lastUrlChange().to());
+    }
+
+    @Test
+    void theUrlIsNotReadWhileAnAlertIsOpen() {
+        alertOpen = true;
+        urls.add("https://app.test/a");
+        urls.add("https://app.test/b");
+
+        waiter.run("click By.id: confirm", () -> { });
+
+        assertEquals(0, urlReads, "reading the URL would dismiss the alert");
+        assertNull(waiter.lastUrlChange());
+
+        alertOpen = false;
+        waiter.run("acceptAlert", () -> alertOpen = true);
+        assertEquals(1, urlReads, "the URL before the action is read, but not after it opened an alert");
+        assertNull(waiter.lastUrlChange());
+    }
+
+    @Test
+    void aFailedActionRecordsNoUrlChange() {
+        urls.add("https://app.test/a");
+        urls.add("https://app.test/b");
+
+        assertThrows(IllegalStateException.class, () -> waiter.run("click By.id: broken", () -> {
+            throw new IllegalStateException("no such element");
+        }));
+
+        assertNull(waiter.lastUrlChange());
     }
 
     @Test

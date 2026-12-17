@@ -553,6 +553,13 @@ public class Tools {
     }
 
     /**
+     * @return how the URL changed across the last action, or {@code null}. See {@link AutoWaiter.UrlChange}.
+     */
+    public AutoWaiter.UrlChange getLastUrlChange() {
+        return requireAutoWaiter().lastUrlChange();
+    }
+
+    /**
      * @return the last action started (still running, or finished), or {@link AutoWaiter.Step#NONE}
      */
     public AutoWaiter.Step getCurrentStep() {
