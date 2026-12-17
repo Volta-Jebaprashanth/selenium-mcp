@@ -211,7 +211,7 @@ class ChromeAutoWaitIntegrationTest {
 
         String result = new BrowserTools(sessions).click("id", "nothing", null, null, null);
 
-        assertEquals("Clicked element located by id=nothing", result);
+        assertEquals("Clicked element located by id=nothing\n[java] driver.findElement(By.id(\"nothing\")).click();", result);
         assertFalse(tools.getLastWaitRecord().needsWait());
     }
 
@@ -244,6 +244,8 @@ class ChromeAutoWaitIntegrationTest {
         // the Waits helper's networkIdle would time out on /api/hang too, so it must not be prescribed
         assertFalse(result.contains("follow this step with:"), result);
         assertTrue(result.contains("Waits.clickable(driver, <locator>, Duration.ofSeconds(2))"), result);
+        assertTrue(result.contains("\n[java] driver.findElement(By.id(\"hang\")).click(); // then wait for the element "
+                + "the next step uses, see [auto-wait]\n"), result);
     }
 
     @Test

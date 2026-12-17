@@ -80,7 +80,7 @@ class ChromeSessionsIntegrationTest {
         assertTrue(reopened.startsWith("Session 'default' was removed: the browser is no longer reachable"), reopened);
         assertTrue(reopened.endsWith("chrome browser opened."), reopened);
         assertTrue(sessions.active().isBrowserAlive());
-        assertEquals("Navigated to " + baseUrl, browser.navigate(baseUrl));
+        assertEquals("Navigated to " + baseUrl + "\n[java] driver.get(\"" + baseUrl + "\");", browser.navigate(baseUrl));
     }
 
     private String openHeadless(String session) {

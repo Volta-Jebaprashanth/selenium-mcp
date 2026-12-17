@@ -50,6 +50,44 @@ public class Locators {
     }
 
     /**
+     * @return the Java source a test uses for the same locator, e.g. {@code By.cssSelector("img[title='Add']")},
+     * or {@code null} for {@code text}, {@code partialText} and {@code label}, whose XPath is too long to paste
+     * (see {@link LocatorCode}) and for an unknown strategy
+     */
+    public static String javaSource(String locatorType, String locatorValue) {
+        String method = switch (locatorType.trim().toLowerCase()) {
+            case "id" -> "By.id";
+            case "name" -> "By.name";
+            case "css", "cssselector" -> "By.cssSelector";
+            case "xpath" -> "By.xpath";
+            case "classname", "class" -> "By.className";
+            case "linktext" -> "By.linkText";
+            case "partiallinktext" -> "By.partialLinkText";
+            case "tagname", "tag" -> "By.tagName";
+            default -> null;
+        };
+        return method == null ? null : method + "(" + javaString(locatorValue) + ")";
+    }
+
+    /**
+     * @return {@code value} as a Java string literal, quotes included
+     */
+    public static String javaString(String value) {
+        StringBuilder sb = new StringBuilder("\"");
+        for (char c : value.toCharArray()) {
+            switch (c) {
+                case '\\' -> sb.append("\\\\");
+                case '"' -> sb.append("\\\"");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> sb.append(c < 0x20 ? String.format("\\u%04x", (int) c) : String.valueOf(c));
+            }
+        }
+        return sb.append('"').toString();
+    }
+
+    /**
      * Like {@link #toBy(String, String)}, but optionally narrowed to visible matches and/or the
      * match at a zero-based {@code index}. Returns the plain locator when neither is requested.
      */

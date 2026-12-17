@@ -139,7 +139,7 @@ Every item below was checked against the code at `877fb05`. The causes the items
 
 1. P1 items 1–3. They are independent and touch only the wait path. **Done.**
 2. Modal detection, then `getPageElements`, then duplicate matches. These share one page script. **Done.**
-3. `LocatorSuggester`, then the `label` strategy, then the Java line, then the outline view. **Suggester and `label` done.**
+3. `LocatorSuggester`, then the `label` strategy, then the Java line, then the outline view. **Suggester, `label` and the Java line done.**
 4. Toasts, then the covering-element names.
 5. Everything else.
 
@@ -278,15 +278,16 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
     - **Asserting on a transient toast.** The advice should say to wait for it right after the action and keep the wait timeout short. A toast that is gone before the wait starts makes a flaky test, so also suggest the durable signal (the saved row, a disabled field) as the main assertion.
   - **Test:** a Chrome integration button that inserts `<div role="alert">` and removes it after 300 ms, asserting the result reports it as gone, plus a case where it stays.
 
-- [ ] **Show a Java line for every step.** *(Run 1)*
-  Add the Selenium Java for each action to its result, for example `driver.findElement(By.id("addNew-button")).click(); Waits.afterAction(driver);`. The server already knows the `By` and the wait. Playwright prints the code for every step. Keep results compact: one line, no imports.
-  - **Review, only some strategies have a pasteable `By`.** That holds for `id`, `name`, `css`, `xpath`, `className`, `linkText`, `partialLinkText` and `tagName`. It does not hold for:
-    - `text`/`partialText` (and `label`). Their real XPath (`Locators.byText`) is several hundred characters, and `TextBy.toString()` prints `By.text: X`, which isn't Java.
-    - `index`/`visibleOnly`, which would print as `findElements(...).get(n)`. That is the fragile locator the duplicate-match item steers away from.
-
-    For these, use the `LocatorSuggester` from P2. Print a short candidate *after checking* that its first match is the element the step used. If no candidate passes, say "no short equivalent, see getPageElements" rather than print the long XPath.
-  - **Review, never print typed text.** "Passwords never echoed" must hold. `sendKeys` prints `sendKeys(<text>)` or a variable name, never the value. That matters most for `type=password` fields, but it applies to all of them, since the input may be a token.
-  - Depends on: `LocatorSuggester` (P2).
+- [x] **Show a Java line for every step.** *(Run 1)* **Done:** every action result has a `[java]` line, e.g. `driver.findElement(By.id("save")).click(); Waits.networkIdle(driver);`. It covers navigation (`driver.get`, `navigate().back()`, ...), `click`, `sendKeys`, the mouse/key actions (`new Actions(driver)...perform()`), selects (`new Select(...)`), upload and alert answers.
+  - **Locator:** `webdriver/LocatorCode` (`Tools.locatorCode`). A plain pasteable strategy is its own answer, via `Locators.javaSource`, and the page isn't touched. For `text`/`partialText`/`label`, `index` and `visibleOnly`, the element is found (implicit wait off, as `MatchInspector` does) and `LocatorSuggester` proposes a `By`. It is used only if the element is that `By`'s *first* match, with `// first of N matches` when it isn't unique. Otherwise the line says `no short Java locator for this element; getPageElements with the same locator gives one`. `visibleOnly` whose first match is the visible one keeps the plain locator.
+  - **Timing:** `MatchNotes.by()` looks it up before an action, next to the match check, so it describes the element the step acts on. If the element wasn't there yet (an implicit wait found it later), `MatchNotes.code()` looks it up once more after the step.
+  - **Wait:** `tools/StepCode` appends `AutoWaitMessages.followUp` under the same `needsFollowUp` rule as the `[auto-wait]` note. A covered click finds its target with `Waits.clickable(driver, ...)`. A timed-out network wait gets only `// then wait for the element the next step uses, see [auto-wait]`.
+  - **Typed text:** `sendKeys` prints `sendKeys(<text>)` (with `clearFirst`: `WebElement field = ...; field.clear(); field.sendKeys(<text>);`). Option text, option values, the upload path and URLs are printed, since the test needs them.
+  - **Deviations and follow-ups:**
+    - `dragAndDrop` (two locators, no `index`) looks up both locators itself in `ActionsTools`, not through `MatchNotes`.
+    - `switchToFrame` and the other frame/window/cookie tools aren't `AutoWaiter` actions, so they have no line.
+    - The `Waits` calls assume the agent uses the helper from `getWaitCodeSnippets`, as the `[auto-wait]` note already does.
+    - `MatchNotes` still builds its own scoped CSS for the duplicate-match message. It could now reuse `LocatorCode`.
 
 ## P3: polish
 

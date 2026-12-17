@@ -313,7 +313,9 @@ public class BrowserTools {
             }
             try {
                 tools.navigateTo(url);
-                return sessions.label() + "Navigated to " + url + AutoWaitMessages.afterAction(tools);
+                return sessions.label() + "Navigated to " + url
+                        + StepCode.page(tools, "driver.get(" + StepCode.string(url) + ");")
+                        + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to navigate: " + ErrorMessages.of(e);
             }
@@ -329,7 +331,8 @@ public class BrowserTools {
             }
             try {
                 tools.back();
-                return sessions.label() + "Navigated back." + AutoWaitMessages.afterAction(tools);
+                return sessions.label() + "Navigated back." + StepCode.page(tools, "driver.navigate().back();")
+                        + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to navigate back: " + ErrorMessages.of(e);
             }
@@ -345,7 +348,8 @@ public class BrowserTools {
             }
             try {
                 tools.forward();
-                return sessions.label() + "Navigated forward." + AutoWaitMessages.afterAction(tools);
+                return sessions.label() + "Navigated forward." + StepCode.page(tools, "driver.navigate().forward();")
+                        + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to navigate forward: " + ErrorMessages.of(e);
             }
@@ -361,7 +365,8 @@ public class BrowserTools {
             }
             try {
                 tools.refresh();
-                return sessions.label() + "Page refreshed." + AutoWaitMessages.afterAction(tools);
+                return sessions.label() + "Page refreshed." + StepCode.page(tools, "driver.navigate().refresh();")
+                        + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to refresh: " + ErrorMessages.of(e);
             }
@@ -439,6 +444,7 @@ public class BrowserTools {
             try {
                 tools.click(matches.by(), Duration.ofSeconds(wait));
                 return sessions.label() + "Clicked element located by " + locatorType + "=" + locatorValue
+                        + StepCode.element(tools, matches, el -> el + ".click();")
                         + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (ElementClickInterceptedException e) {
                 return sessions.label() + "Failed to click element: another element still covered it after " + wait
@@ -472,6 +478,9 @@ public class BrowserTools {
             try {
                 tools.sendKeys(matches.by(), text, Boolean.TRUE.equals(clearFirst));
                 return sessions.label() + "Sent keys to element located by " + locatorType + "=" + locatorValue
+                        + StepCode.element(tools, matches, Boolean.TRUE.equals(clearFirst)
+                                ? el -> "WebElement field = " + el + "; field.clear(); field.sendKeys(" + StepCode.TYPED + ");"
+                                : el -> el + ".sendKeys(" + StepCode.TYPED + ");")
                         + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to send keys: " + ErrorMessages.of(e) + matches.failure(e)

@@ -35,7 +35,9 @@ public class FileTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.uploadFile(matches.by(), absoluteFilePath);
-                return "Uploaded file " + absoluteFilePath + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Uploaded file " + absoluteFilePath
+                        + StepCode.element(tools, matches, el -> el + ".sendKeys(" + StepCode.string(absoluteFilePath) + ");")
+                        + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to upload file: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }

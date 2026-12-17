@@ -420,11 +420,13 @@ class ChromeIntegrationTest {
         assertTrue(timedOut.contains("[matches] id=jobCode matches 2 elements"), timedOut);
 
         String clicked = browser.click("id", "jobCode", 1, null, 0);
-        assertEquals("Clicked element located by id=jobCode", clicked);
+        assertEquals("Clicked element located by id=jobCode\n[java] driver.findElement(By.cssSelector(\"input.popup\")).click();",
+                clicked);
         assertEquals("popup", tools.executeScript("return window.clicked"));
 
         String scoped = browser.click("css", "#batch #jobCode", null, null, 0);
-        assertEquals("Clicked element located by css=#batch #jobCode", scoped);
+        assertEquals("Clicked element located by css=#batch #jobCode\n[java] driver.findElement(By.cssSelector(\"#batch #jobCode\")).click();",
+                scoped);
     }
 
     /** Run 1's close-button: the first match is hidden, so a test acting on it fails or reads nothing. */
@@ -511,6 +513,43 @@ class ChromeIntegrationTest {
         assertTrue(missing.contains("By.label: Nope"), missing);
     }
 
+    /**
+     * Run 1: every action result carries the Java for the step. Text and label locators, which have no short
+     * By, get a suggested one that finds the same element first; typed text is never echoed.
+     */
+    @Test
+    void actionsShowTheJavaLineForTheStep() {
+        tools.navigateTo(baseUrl + "/locate");
+        BrowserTools browser = new BrowserTools(sessions);
+
+        assertJavaLine("driver.findElement(By.xpath(\"//a[normalize-space()='Supervisor']\")).click();",
+                browser.click("text", "Supervisor", null, null, 0));
+        assertJavaLine("driver.findElement(By.cssSelector(\"img[title='Add New']\")).click();",
+                browser.click("label", "Add New", null, null, 0));
+        // two "Go" buttons: the first is scoped by its parent's id; the second has no locator that finds it first
+        assertJavaLine("driver.findElement(By.cssSelector(\"#panel button.btn\")).click();",
+                browser.click("text", "Go", null, null, 0));
+        assertJavaLine(StepCode.NO_SHORT_LOCATOR, browser.click("text", "Go", 1, null, 0));
+
+        String typed = browser.sendKeys("label", "Batch prefix", "s3cret-token", true, null, null);
+        assertJavaLine("WebElement field = driver.findElement(By.id(\"prefix\")); field.clear(); field.sendKeys(<text>);",
+                typed);
+        assertFalse(typed.contains("s3cret-token"), typed);
+        assertEquals("s3cret-token", tools.getAttribute(By.id("prefix"), "value"));
+
+        assertJavaLine("driver.findElement(By.name(\"q\")).sendKeys(<text>);",
+                browser.sendKeys("name", "q", "batch 42", null, null, null));
+        assertJavaLine("new Actions(driver).moveToElement(driver.findElement(By.cssSelector(\"button[aria-label='Close dialog']\"))).perform();",
+                new ActionsTools(sessions).hover("label", "Close dialog", null, null));
+        assertJavaLine("new Actions(driver).sendKeys(Keys.TAB).perform();", new ActionsTools(sessions).pressKey("tab"));
+        assertJavaLine("driver.navigate().back();", browser.back());
+    }
+
+    private static void assertJavaLine(String expected, String result) {
+        String line = result.lines().filter(l -> l.startsWith("[java] ")).findFirst().orElse(null);
+        assertEquals("[java] " + expected, line, result);
+    }
+
     @Test
     void pageElementsGiveEachMatchALocatorForTheTest() throws Exception {
         tools.navigateTo(baseUrl + "/locate");
@@ -591,7 +630,8 @@ class ChromeIntegrationTest {
 
         tools.executeScript("setTimeout(() => document.getElementById('overlay').remove(), 700)");
         String clicked = new BrowserTools(sessions).click("id", "under", null, null, 5);
-        assertTrue(clicked.startsWith("Clicked element located by id=under\n[auto-wait] The target was covered by "
+        assertTrue(clicked.startsWith("Clicked element located by id=under\n[java] Waits.clickable(driver, By.id(\"under\")).click();"
+                + "\n[auto-wait] The target was covered by "
                 + "div#overlay.loading.backdrop when the click was attempted"), clicked);
         assertTrue(clicked.contains("Waits.clickable(driver, <locator>)"), clicked);
         assertEquals("under", tools.executeScript("return window.clicked"));

@@ -218,9 +218,12 @@ This server is for generating Selenium tests, so by default a session behaves li
 2. **Each action reports what it set off.** Navigation, clicks, typing, selects, mouse and key actions, uploads and alert answers all do. The report covers any request or animation the action started, however fast it finished, since a request that takes 40 ms locally can take seconds in CI. It also names the wait the generated test needs at that step:
    ```
    Clicked element located by id=save
+   [java] driver.findElement(By.id("save")).click(); Waits.networkIdle(driver);
    [auto-wait] This step set off 1 request(s). Waited 820ms for network idle. In the generated test, follow this step with: Waits.networkIdle(driver);
    ```
    A click whose target was covered when it was attempted (by an overlay or spinner) is reported too, whatever the strategy, because `click` retrying through `waitIfCoveredSeconds` is a wait the test has to make as well.
+
+   The `[java]` line is the Selenium Java for the step, followed by the same wait the `[auto-wait]` note gives, so the agent can paste it rather than translate the tool call. A covered click finds its target with `Waits.clickable(driver, ...)`; a step whose network wait timed out gets no network wait, only a comment to wait for the next step's element. The locator is the step's own for `id`, `name`, `css`, `xpath`, `className`, `linkText`, `partialLinkText` and `tagName`. For `text`, `partialText` and `label` (whose XPath is too long to paste) and for `index`/`visibleOnly` (which would be a fragile `findElements(...).get(n)`), the server suggests a short `By` for the element, as `getPageElements` does, and uses it only if the element is its first match; otherwise the line says there is no short locator rather than print a long or wrong one. Typed text is never echoed: `sendKeys` prints `sendKeys(<text>)`, since the field may hold a password or a token.
 3. **Failures caused by a missing wait get a hint.** These are no-such-element, click-intercepted, not-interactable and stale-element failures. The hint says what the generated test needs before that step.
 4. **Before writing the test**, `getWaitReport` lists the steps that need a wait and which one. `closeBrowser` prints the report too, since closing discards it. `getWaitCodeSnippets` returns:
    - usage rules: conditions not sleeps, waits only where the report says, no mixing of implicit and explicit waits, reusing the project's own wait utilities;

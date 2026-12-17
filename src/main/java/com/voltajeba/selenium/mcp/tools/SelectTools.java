@@ -36,7 +36,9 @@ public class SelectTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.selectByVisibleText(matches.by(), text);
-                return "Selected option with text \"" + text + "\"" + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Selected option with text \"" + text + "\""
+                        + StepCode.element(tools, matches, el -> "new Select(" + el + ").selectByVisibleText(" + StepCode.string(text) + ");")
+                        + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to select option: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
@@ -56,7 +58,9 @@ public class SelectTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.selectByValue(matches.by(), optionValue);
-                return "Selected option with value \"" + optionValue + "\"" + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Selected option with value \"" + optionValue + "\""
+                        + StepCode.element(tools, matches, el -> "new Select(" + el + ").selectByValue(" + StepCode.string(optionValue) + ");")
+                        + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to select option: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
@@ -76,7 +80,9 @@ public class SelectTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, elementIndex, visibleOnly);
             try {
                 tools.selectByIndex(matches.by(), index);
-                return "Selected option at index " + index + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Selected option at index " + index
+                        + StepCode.element(tools, matches, el -> "new Select(" + el + ").selectByIndex(" + index + ");")
+                        + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to select option: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
@@ -95,7 +101,9 @@ public class SelectTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.deselectAllOptions(matches.by());
-                return "Deselected all options." + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Deselected all options."
+                        + StepCode.element(tools, matches, el -> "new Select(" + el + ").deselectAll();")
+                        + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to deselect options: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }

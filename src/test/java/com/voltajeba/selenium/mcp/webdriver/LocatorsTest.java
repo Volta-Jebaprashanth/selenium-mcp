@@ -31,6 +31,21 @@ class LocatorsTest {
     }
 
     @Test
+    void pasteableStrategiesHaveJavaSource() {
+        assertEquals("By.id(\"q\")", Locators.javaSource("id", "q"));
+        assertEquals("By.cssSelector(\"img[title='Add']\")", Locators.javaSource(" CSS ", "img[title='Add']"));
+        assertEquals("By.xpath(\"//a[@title=\\\"x\\\"]\")", Locators.javaSource("xpath", "//a[@title=\"x\"]"));
+        assertEquals("By.className(\"btn\")", Locators.javaSource("class", "btn"));
+        assertEquals("By.partialLinkText(\"a\\\\b\\n\")", Locators.javaSource("partialLinkText", "a\\b\n"));
+        assertEquals("By.tagName(\"td\")", Locators.javaSource("tag", "td"));
+        // their XPath is hundreds of characters long, so these have none
+        assertEquals(null, Locators.javaSource("text", "Save"));
+        assertEquals(null, Locators.javaSource("partialText", "Save"));
+        assertEquals(null, Locators.javaSource("label", "Save"));
+        assertEquals(null, Locators.javaSource("ref", "e12"));
+    }
+
+    @Test
     void strategyNamesIgnoreCaseAndSurroundingSpace() {
         assertEquals(By.cssSelector("a"), locators.toBy("  CSSSelector ", "a"));
         assertEquals(By.xpath("//a"), locators.toBy("XPath", "//a"));

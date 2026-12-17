@@ -203,7 +203,7 @@ final class AutoWaitMessages {
      * includes it) throws when the network doesn't go idle in time, so a step whose network wait timed out
      * here is never followed by one: the test would fail there. Its animations still get {@code animationsIdle}.
      */
-    private static boolean needsFollowUp(WaitRecord record) {
+    static boolean needsFollowUp(WaitRecord record) {
         return record.tracked() && (networkWaitHelps(record) || record.needsAnimationWait());
     }
 
@@ -279,7 +279,7 @@ final class AutoWaitMessages {
         return what.isEmpty() ? "kept the page busy" : "set off " + String.join(" and ", what);
     }
 
-    private static String followUp(WaitRecord record) {
+    static String followUp(WaitRecord record) {
         boolean network = networkWaitHelps(record);
         boolean animations = record.needsAnimationWait();
         if (network && animations) {

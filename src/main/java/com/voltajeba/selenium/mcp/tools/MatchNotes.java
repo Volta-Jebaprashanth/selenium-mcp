@@ -3,6 +3,7 @@ package com.voltajeba.selenium.mcp.tools;
 import org.openqa.selenium.By;
 import org.openqa.selenium.NoSuchElementException;
 import com.voltajeba.selenium.mcp.webdriver.FilteredBy;
+import com.voltajeba.selenium.mcp.webdriver.LocatorCode;
 import com.voltajeba.selenium.mcp.webdriver.MatchInspector.Match;
 import com.voltajeba.selenium.mcp.webdriver.MatchInspector.Matches;
 import com.voltajeba.selenium.mcp.webdriver.Tools;
@@ -27,6 +28,9 @@ import java.util.regex.Pattern;
  * {@link #failure(Exception)} to the result. For an action, {@link #by()} checks the matches before
  * returning, so the note describes the page the action saw and the check stays outside the action's
  * recorded timing; for a read-only query or a wait the check runs after the step.
+ * <p>
+ * An action's {@link #by()} also looks up, at the same moment, the pasteable {@code By} that {@link StepCode}
+ * puts in the step's {@code [java]} line ({@link #code()}), since after the step the element may be gone.
  */
 final class MatchNotes {
 
@@ -42,6 +46,8 @@ final class MatchNotes {
 
     private By by;
     private Matches before;
+    private LocatorCode.Source code;
+    private boolean codeRetried;
 
     private MatchNotes(Tools tools, String locatorType, String locatorValue, Integer index, Boolean visibleOnly,
                        boolean action) {
@@ -76,6 +82,7 @@ final class MatchNotes {
             by = tools.locator(locatorType, locatorValue, index, visibleOnly);
             if (action) {
                 before = inspect();
+                code = lookUpCode();
             }
         }
         return by;
@@ -103,6 +110,31 @@ final class MatchNotes {
         }
         Matches matches = inspect();
         return matches == null ? "" : failureNote(matches, locatorType, locatorValue);
+    }
+
+    /**
+     * @return a {@code By} the test can paste for the step's element (see {@link LocatorCode}), or {@code null}.
+     * For an action it was looked up before the step. If the element wasn't there yet - an implicit wait let the
+     * step find it later - it is looked up once more now.
+     */
+    LocatorCode.Source code() {
+        if (by == null) {
+            return null;
+        }
+        if (code == null && !codeRetried) {
+            codeRetried = true;
+            code = lookUpCode();
+        }
+        return code;
+    }
+
+    private LocatorCode.Source lookUpCode() {
+        try {
+            return tools.locatorCode(by, locatorType, locatorValue);
+        } catch (RuntimeException e) {
+            // like the match check, the Java line is extra
+            return null;
+        }
     }
 
     private Matches inspect() {

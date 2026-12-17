@@ -19,7 +19,7 @@ import java.util.Set;
  * Each concern lives in its own collaborator, wired together here rather than reached
  * through static helpers: {@link BrowserFactory} creates drivers, {@link BrowserSession}
  * owns the driver lifecycle, {@link Locators} resolves locator strategies, and the rest
- * ({@link Navigator}, {@link ElementInteractor}, {@link ElementInspector}, {@link ClickabilityChecker}, {@link MatchInspector}, {@link WaitHelper},
+ * ({@link Navigator}, {@link ElementInteractor}, {@link ElementInspector}, {@link ClickabilityChecker}, {@link MatchInspector}, {@link LocatorCode}, {@link WaitHelper},
  * {@link AlertHandler}, {@link FrameHandler}, {@link WindowManager}, {@link CookieManager},
  * {@link ScreenshotTaker}, {@link ScriptRunner}, {@link ActionsHelper}, {@link SelectHelper},
  * {@link FileHelper}, {@link NetworkMonitor}, {@link ConsoleLogMonitor}, {@link PageSourceInspector},
@@ -45,6 +45,7 @@ public class Tools {
     private ElementInspector elementInspector;
     private ClickabilityChecker clickabilityChecker;
     private MatchInspector matchInspector;
+    private LocatorCode locatorCode;
     private WaitHelper waitHelper;
     private AlertHandler alertHandler;
     private FrameHandler frameHandler;
@@ -171,6 +172,7 @@ public class Tools {
         elementInspector = null;
         clickabilityChecker = null;
         matchInspector = null;
+        locatorCode = null;
         waitHelper = null;
         alertHandler = null;
         frameHandler = null;
@@ -358,6 +360,15 @@ public class Tools {
      */
     public MatchInspector.Matches inspectMatches(By locator) {
         return requireMatchInspector().inspect(locator, requireAutoWaiter().getSettings().implicitWait());
+    }
+
+    /**
+     * @return a {@code By} a test can paste for the element a step with this locator acts on, or {@code null};
+     * see {@link LocatorCode}. Call it before the step, while the element is still there.
+     */
+    public LocatorCode.Source locatorCode(By locator, String locatorType, String locatorValue) {
+        session.requireDriver();
+        return locatorCode.forStep(locator, locatorType, locatorValue, requireAutoWaiter().getSettings().implicitWait());
     }
 
     public boolean isEnabled(By locator) {
@@ -1026,6 +1037,7 @@ public class Tools {
         this.navigator = new Navigator(driver);
         this.clickabilityChecker = new ClickabilityChecker(driver);
         this.matchInspector = new MatchInspector(driver);
+        this.locatorCode = new LocatorCode(driver, new LocatorSuggester(driver));
         this.elementInteractor = new ElementInteractor(driver, locators, clickabilityChecker);
         this.elementInspector = new ElementInspector(driver, locators);
         this.waitHelper = new WaitHelper(driver, locators, clickabilityChecker);

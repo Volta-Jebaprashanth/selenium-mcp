@@ -98,7 +98,7 @@ public class MatchInspector {
         Integer index = filtered == null ? null : filtered.index();
         boolean visibleOnly = filtered != null && filtered.visibleOnly();
 
-        List<WebElement> found = findWithoutWaiting(base, implicitWait);
+        List<WebElement> found = findWithoutWaiting(driver, base, implicitWait);
         if (found.size() < 2) {
             return new Matches(base, index, visibleOnly, found.size(), found.isEmpty() ? -1 : 0, null, null, List.of());
         }
@@ -119,7 +119,11 @@ public class MatchInspector {
                 (String) result.get("modalScope"), List.copyOf(matches));
     }
 
-    private List<WebElement> findWithoutWaiting(By base, Duration implicitWait) {
+    /**
+     * @return {@code base}'s matches, with the implicit wait turned off for the lookup if it isn't zero, so a
+     * reporting check on a locator that matches nothing doesn't wait as long as the step itself
+     */
+    static List<WebElement> findWithoutWaiting(WebDriver driver, By base, Duration implicitWait) {
         if (implicitWait.isZero()) {
             return driver.findElements(base);
         }

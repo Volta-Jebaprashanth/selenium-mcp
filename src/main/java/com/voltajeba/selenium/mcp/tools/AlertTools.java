@@ -25,7 +25,7 @@ public class AlertTools {
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
                 tools.acceptAlert();
-                return "Alert accepted." + AutoWaitMessages.afterAction(tools);
+                return "Alert accepted." + StepCode.page(tools, "driver.switchTo().alert().accept();") + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to accept alert: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
             }
@@ -39,7 +39,7 @@ public class AlertTools {
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
                 tools.dismissAlert();
-                return "Alert dismissed." + AutoWaitMessages.afterAction(tools);
+                return "Alert dismissed." + StepCode.page(tools, "driver.switchTo().alert().dismiss();") + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to dismiss alert: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
             }

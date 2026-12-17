@@ -1,8 +1,10 @@
 package com.voltajeba.selenium.mcp.tools;
 
+import org.openqa.selenium.By;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
+import com.voltajeba.selenium.mcp.webdriver.LocatorCode;
 import com.voltajeba.selenium.mcp.webdriver.Tools;
 
 /**
@@ -34,7 +36,7 @@ public class ActionsTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.hover(matches.by());
-                return "Hovered over element." + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Hovered over element." + StepCode.element(tools, matches, el -> "new Actions(driver).moveToElement(" + el + ").perform();") + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to hover: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
@@ -53,7 +55,7 @@ public class ActionsTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.doubleClick(matches.by());
-                return "Double-clicked element." + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Double-clicked element." + StepCode.element(tools, matches, el -> "new Actions(driver).doubleClick(" + el + ").perform();") + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to double-click: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
@@ -72,7 +74,7 @@ public class ActionsTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.rightClick(matches.by());
-                return "Right-clicked element." + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Right-clicked element." + StepCode.element(tools, matches, el -> "new Actions(driver).contextClick(" + el + ").perform();") + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to right-click: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
@@ -91,7 +93,7 @@ public class ActionsTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.clickAndHold(matches.by());
-                return "Clicked and held element." + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Clicked and held element." + StepCode.element(tools, matches, el -> "new Actions(driver).clickAndHold(" + el + ").perform();") + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to click and hold: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
@@ -105,7 +107,7 @@ public class ActionsTools {
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
                 tools.release();
-                return "Released mouse button." + AutoWaitMessages.afterAction(tools);
+                return "Released mouse button." + StepCode.page(tools, "new Actions(driver).release().perform();") + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to release: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
             }
@@ -122,8 +124,13 @@ public class ActionsTools {
             Tools tools = sessions.active();
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
-                tools.dragAndDrop(sourceLocatorType, sourceLocatorValue, targetLocatorType, targetLocatorValue);
-                return "Dragged element to target." + AutoWaitMessages.afterAction(tools);
+                By source = tools.locator(sourceLocatorType, sourceLocatorValue, null, false);
+                By target = tools.locator(targetLocatorType, targetLocatorValue, null, false);
+                LocatorCode.Source sourceCode = codeOrNull(tools, source, sourceLocatorType, sourceLocatorValue);
+                LocatorCode.Source targetCode = codeOrNull(tools, target, targetLocatorType, targetLocatorValue);
+                tools.dragAndDrop(source, target);
+                return "Dragged element to target." + StepCode.dragAndDrop(tools, sourceCode, targetCode)
+                        + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to drag and drop: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
             }
@@ -144,7 +151,9 @@ public class ActionsTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.dragAndDropByOffset(matches.by(), xOffset, yOffset);
-                return "Dragged element by offset (" + xOffset + ", " + yOffset + ")" + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Dragged element by offset (" + xOffset + ", " + yOffset + ")"
+                        + StepCode.element(tools, matches, el -> "new Actions(driver).dragAndDropBy(" + el + ", " + xOffset + ", " + yOffset + ").perform();")
+                        + matches.success() + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to drag by offset: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
             }
@@ -159,10 +168,23 @@ public class ActionsTools {
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
                 tools.pressKey(keyName);
-                return "Pressed key " + keyName + AutoWaitMessages.afterAction(tools);
+                return "Pressed key " + keyName
+                        + StepCode.page(tools, "new Actions(driver).sendKeys(Keys." + keyName.trim().toUpperCase() + ").perform();") + AutoWaitMessages.afterAction(tools);
             } catch (Exception e) {
                 return sessions.label() + "Failed to press key: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
             }
+        }
+    }
+
+    /**
+     * @return a pasteable locator for the step's {@code [java]} line, looked up before the step; {@code null} if
+     * there is none or the lookup failed, which only costs the line
+     */
+    private static LocatorCode.Source codeOrNull(Tools tools, By by, String locatorType, String locatorValue) {
+        try {
+            return tools.locatorCode(by, locatorType, locatorValue);
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 }
