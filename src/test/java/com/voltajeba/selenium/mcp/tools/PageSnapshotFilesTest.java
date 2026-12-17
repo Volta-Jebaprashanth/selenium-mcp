@@ -88,6 +88,12 @@ class PageSnapshotFilesTest {
     }
 
     @Test
+    void anOutlineIsWrittenAsIs() {
+        String outline = "form#search:\n  button \"Next > <b>\" By.id(\"next\")";
+        assertEquals(outline, PageSnapshotFiles.format(PageSnapshotFiles.Kind.PAGE_OUTLINE, outline));
+    }
+
+    @Test
     void jsonThatDoesNotParseIsWrittenAsIs() {
         assertEquals("not json", PageSnapshotFiles.format(PageSnapshotFiles.Kind.PAGE_SCRIPTS, "not json"));
     }

@@ -127,6 +127,32 @@ class ChromeIntegrationTest {
             </body></html>
             """;
 
+    // What the outline must keep (icons with no role or text, a field's value, a wrapper's controls) and
+    // leave out (hidden elements, a tooltip span, a password, a hidden input, landmarks with nothing to act on).
+    private static final String OUTLINE_PAGE = """
+            <!doctype html><html><head><link rel="icon" href="data:,"><title>outline</title></head><body>
+              <nav class="navbar"><a class="nav-link" href="#l">Labor</a><a class="nav-link" href="#s">Supervisor</a>
+                <a class="nav-link" href="#x" style="display:none">Gone</a></nav>
+              <main>
+                <h2>Current   Batches</h2>
+                <img id="addNew" role="presentation" title="Add New" alt="Add Button" src="data:," width="16" height="16">
+                <span class="fa fa-close" title="Close" style="cursor:pointer">x</span>
+                <span title="Just a tooltip">info</span>
+                <form id="search" aria-label="Find batch">
+                  <label for="batchNo">Batch number</label><input id="batchNo" value="123">
+                  <label>Status <select id="status"><option>F - FUTURE</option><option selected>A - ACTIVE</option></select></label>
+                  <input type="password" id="pw" value="secret">
+                  <input type="checkbox" id="mine" checked>
+                  <button class="btn" disabled>Search</button>
+                  <input type="hidden" name="csrf" value="token">
+                </form>
+                <div id="card" class="card" onclick="1"><button id="inner">Inner</button></div>
+                <section><p>nothing to act on</p></section>
+              </main>
+              <footer><p>no controls</p></footer>
+            </body></html>
+            """;
+
     private static HttpServer server;
     private static BrowserSessions sessions;
     private static Tools tools;
@@ -144,6 +170,7 @@ class ChromeIntegrationTest {
                 case "/modal" -> MODAL_PAGE;
                 case "/inspect" -> INSPECT_PAGE;
                 case "/locate" -> LOCATE_PAGE;
+                case "/outline" -> OUTLINE_PAGE;
                 default -> PAGE;
             };
             byte[] body = (api ? "{\"ok\":true}" : page).getBytes(StandardCharsets.UTF_8);
@@ -598,6 +625,66 @@ class ChromeIntegrationTest {
         // The whole page's <body> entry gets none; nor does a tree node.
         JsonNode page = json.readTree(tools.getPageElements(20)).get("matches").get(0);
         assertFalse(page.has("by") || page.get("descendants").toString().contains("\"by\""), page.toString());
+    }
+
+    @Test
+    void theOutlineListsWhatATestActsOnWithALocatorEach() {
+        tools.navigateTo(baseUrl + "/outline");
+        PageSourceTools pageTools = new PageSourceTools(sessions, new PageSnapshotFiles("inline", ""));
+
+        String outline = pageTools.getPageOutline(null, null, null);
+
+        assertTrue(outline.startsWith("Outline of the page: 11 elements, each with a By for the test. "
+                + "1 hidden one left out.\n\n"), outline);
+        assertTrue(outline.contains("""
+                nav.navbar:
+                  link "Labor" By.xpath("//a[normalize-space()='Labor']")
+                  link "Supervisor" By.xpath("//a[normalize-space()='Supervisor']")
+                main:
+                  h2 "Current Batches"
+                  img "Add Button" By.id("addNew")
+                  icon "Close" By.cssSelector("span[title='Close']")
+                  form#search "Find batch":
+                    input "Batch number" = "123" By.id("batchNo")
+                    select "Status" = "A - ACTIVE" By.id("status")
+                    input[type=password] By.id("pw") [filled]
+                    checkbox By.id("mine") [checked]
+                    button "Search" By.cssSelector("button.btn") [disabled]
+                  div "Inner" By.id("card")
+                    button "Inner" By.id("inner")
+                """.stripTrailing()), outline);
+        for (String left : List.of("Gone", "tooltip", "secret", "csrf", "footer", "section", "nothing to act on")) {
+            assertFalse(outline.contains(left), left + " in " + outline);
+        }
+
+        String form = pageTools.getPageOutline("css", "form", 2);
+        assertTrue(form.startsWith("Outline of css=form: 2 elements, each with a By for the test.\n\n"
+                + "form#search \"Find batch\":\n"), form);
+        assertTrue(form.contains("3 more visible elements are not listed (limit 2)"), form);
+        assertEquals("Give both locatorType and locatorValue, or neither for the page.",
+                pageTools.getPageOutline("css", null, null));
+        assertTrue(pageTools.getPageOutline("id", "missing", null).startsWith("Failed to outline the page: "));
+    }
+
+    @Test
+    void theOutlineOfAPageWithAnOpenDialogIsTheDialog() {
+        tools.navigateTo(baseUrl + "/modal");
+        PageSourceTools pageTools = new PageSourceTools(sessions, new PageSnapshotFiles("inline", ""));
+
+        String dialog = pageTools.getPageOutline(null, null, null);
+        assertTrue(dialog.startsWith("Outline of the open dialog div#batch.modal.fade.show: 1 element, each with a By "
+                + "for the test. 1 visible element is behind the dialog, not listed"), dialog);
+        assertTrue(dialog.contains("""
+                dialog div#batch.modal.fade.show:
+                  input By.cssSelector("input.popup")
+                """.stripTrailing()), dialog);
+        assertFalse(dialog.contains("search"), dialog);
+
+        String page = pageTools.getPageOutline("tagName", "body", null);
+        assertTrue(page.contains("Open dialog: div#batch.modal.fade.show"), page);
+        assertTrue(page.contains("\ninput By.cssSelector(\"input.search\") "
+                + "[covered by div#batch.modal.fade.show, behind dialog]\n"), page);
+        assertTrue(page.endsWith("\ndialog div#batch.modal.fade.show:\n  input By.cssSelector(\"input.popup\")"), page);
     }
 
     private static String by(ObjectMapper json, String type, String value) throws Exception {

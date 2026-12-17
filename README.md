@@ -144,7 +144,7 @@ Every tool's schema costs the client tokens, and some clients (GitHub Copilot in
 "args": ["-y", "@voltajeba/selenium-mcp", "--toolsets", "core"]
 ```
 
-With `core`, the client sees 25 tools instead of 123, at under 15% of the full list's size (about 3.6K tokens instead of 24K): the 22 tools a locator-and-wait session uses on almost every step, plus the gateway:
+With `core`, the client sees 25 tools instead of 124, at under 15% of the full list's size (about 3.6K tokens instead of 24K): the 22 tools a locator-and-wait session uses on almost every step, plus the gateway:
 
 | Gateway tool | Does |
 | --- | --- |
@@ -158,7 +158,7 @@ A typical sequence is `listTools("frames")` → `describeTool("switchToFrameByNa
 | --- | --- |
 | `core` (22) | getStatus, openBrowser, launchDebugBrowser, connectToBrowser, closeBrowser, listSessions, switchSession, navigate, getCurrentUrl, click, sendKeys, pressKey, getText, elementExists, getPageElements, waitForVisible, waitForInvisible, waitForClickable, takeScreenshot, setAutoWait, getWaitReport, getWaitCodeSnippets |
 | `navigation` (15) | back, forward, refresh, getTitle, openNewTab, closeCurrentWindow, getWindowHandle, getWindowHandles, switchToWindow, getWindowSize, setWindowSize, setWindowPosition, maximizeWindow, minimizeWindow, fullscreenWindow |
-| `inspect` (14) | getAttribute, getCssValue, getTagName, getElementLocation, getElementSize, getElementsText, countElements, isClickable, isDisplayed, isEnabled, isSelected, getPageSource, getPageScripts, getPageStyles |
+| `inspect` (15) | getPageOutline, getAttribute, getCssValue, getTagName, getElementLocation, getElementSize, getElementsText, countElements, isClickable, isDisplayed, isEnabled, isSelected, getPageSource, getPageScripts, getPageStyles |
 | `actions` (12) | doubleClick, rightClick, hover, clickAndHold, releaseClick, dragAndDrop, dragAndDropByOffset, scrollBy, scrollIntoView, scrollToBottom, scrollToTop, uploadFile |
 | `network` (13) | startNetworkCapture, stopNetworkCapture, getNetworkLog, getNetworkEntry, clearNetworkLog, blockRequests, clearBlockedRequests, mockResponse, clearMockResponses, setNetworkConditions, getNetworkConditions, clearNetworkConditions, setBasicAuthCredentials |
 | `waits` (12) | waitForPresent, waitForAttributeToBe, waitForElementCount, waitForJsCondition, waitForNumberOfWindowsToBe, waitForPageLoad, waitForTextPresent, waitForTitleContains, waitForUrlContains, waitForNetworkIdle, getPendingRequestCount, getAutoWait |
@@ -192,7 +192,7 @@ Groups: `actions`, `alerts`, `api`, `cookies`, `elements`, `files`, `frames`, `n
 "args": ["-jar", "/absolute/path/to/selenium-mcp.jar", "--selenium.mcp.exclude-tool-groups=api,network,cookies,alerts,select,files"]
 ```
 
-Or allow-list instead: `--selenium.mcp.tool-groups=elements,page-source,wait,script,screenshots`. The exclude example above takes the server from 123 tools to 81.
+Or allow-list instead: `--selenium.mcp.tool-groups=elements,page-source,wait,script,screenshots`. The exclude example above takes the server from 124 tools to 82.
 
 ### Running several browsers
 
@@ -247,7 +247,7 @@ The server's instructions, sent to the client on connect, tell the agent about t
 
 ## Available tools
 
-For the full searchable tool surface (123 tools across 16 categories) with parameters and examples, see the [MCP Tools Reference](https://selenium-mcp.voltajeba.com/docs/tools) on the docs site. Summary by category below.
+For the full searchable tool surface (124 tools across 16 categories) with parameters and examples, see the [MCP Tools Reference](https://selenium-mcp.voltajeba.com/docs/tools) on the docs site. Summary by category below.
 
 Locator strategies accepted throughout: `id`, `name`, `css`/`cssSelector`, `xpath`, `className`/`class`, `linkText`, `partialLinkText`, `tagName`/`tag`, `text`, `partialText`, `label`.
 
@@ -290,14 +290,31 @@ Token-efficient, JSON-shaped alternatives to the raw HTML from `getPageSource` �
 | `getPageScripts` | Every `<script>` on the page as a JSON array, saved to a file — `src` for external scripts, `content` for inline ones (truncated over 10,000 characters). No markup, no styles, no noise. |
 | `getPageStyles` | Every stylesheet as a JSON array, saved to a file — `href` for external `<link rel="stylesheet">`s, `content` for inline `<style>` tags (same truncation). |
 | `getPageElements` | **The tool for finding locators.** Given a locator, finds *every* matching element (not just the first) and returns each as JSON — tag, notable attributes and its own text, with `<script>`/`<style>`/comments left out. With no locator, returns the whole page as a tree from `<body>` instead (depth-capped via `maxDepth`, default 20). Three optional context toggles for matches: `includeAncestors` — the parent chain up to `<html>`, with `siblingIndex`/`siblingCount` on every node so you can build a locator that's actually unique (e.g. `div.container > form#login > input:nth-of-type(2)`) instead of hitting "multiple elements found"; `includeSiblings` — the other children of the same parent, e.g. a `<label>` right next to an `<input>`; `includeDescendants` — expand a match's own children, for when the locator targets a container rather than a leaf. Results are capped (`limit`, default 50) and the response always reports `totalMatches`/`returnedMatches`/`truncated`. `visibleOnly=true` drops hidden matches before the limit is applied and adds `visibleMatches`, so a menu's hidden dropdown items don't crowd out the visible ones while `totalMatches` still shows the locator isn't unique. It uses the `visible` flag below (non-zero size, not `visibility: hidden`, not `opacity: 0`), which can differ from Selenium's `isDisplayed` behind the action tools' `visibleOnly`: an `<option>` in a closed `<select>`, for example, is not visible here but is displayed to Selenium. Long attribute values are shortened: a `data:` URL such as an inline icon's base64 `src` becomes `data:image/png;base64,...(6022 chars)`, and other values over 200 characters are cut with the count of characters left out. `id`, `name`, `type`, `role`, `for` and `data-testid` are never cut. While a modal or dialog is open (`.modal.show`, `[role=dialog]`, `[role=alertdialog]`, `[aria-modal=true]`, `<dialog open>`; the topmost visible one), the response names it in `openModal`, and each match and interactive element gets `inModal: true` or `behindModal: true` — so a repeated id such as a search panel's `#jobCode` behind a popup's `#jobCode` shows up at once, and the locator can be scoped to the dialog (`.modal.show #jobCode`). Each match also gets `by`, a Selenium Java locator to paste into the test, such as `By.id("prefix")`, `By.cssSelector("img[title='Add New']")` or `By.xpath("//a[normalize-space()='Supervisor']")`. Candidates are tried in this order: its `id`, `name` and `data-testid`, a short CSS selector (tag plus `aria-label`/`title`/`alt`/`placeholder`, or up to two stable classes), then an XPath on its text. The first one that finds only this element wins. If none does, each candidate is scoped to the nearest ancestor with a unique id and to the open dialog (`By.cssSelector("#batch #batchNumber")`). If still none does, the response gives the candidate with the fewest matches, plus `byMatches` (how many elements it finds) and `byIndex` (this element's position, to pass as `index`). Ids and classes that look generated (`css-1x2y3z`, `:r1:`, `field_1700123456`) and state classes (`active`, `show`) are never used. |
+| `getPageOutline` | **A first look at a page or popup.** One line per visible interactive element, each with the `By` to use in the test, indented under the landmarks, forms, fieldsets, tables, menus and dialogs that hold them and the headings above them. Each line reads `kind "name" [= "value"] By [(N matches, index=i)] [flags]`. The name comes from the `aria-label`, `<label>`, placeholder, text, `alt` or `title`, and the `By` is the one `getPageElements` suggests. Flags are `disabled`, `readonly`, `checked`, `selected`, `expanded`/`collapsed`, `filled` (a password, never shown), `offscreen`, `covered by <element>` and `behind dialog`. Icons a test clicks but an accessibility snapshot drops count as interactive: an `<img>`/`<svg>` with an id, title, alt or aria-label, and a pointer-cursor `<i>`/`<span>` with a title. Hidden elements are left out and counted. While a dialog is open, only the dialog is outlined, with a count of what is behind it (`locatorType=tagName, locatorValue=body` lists the whole page). With a locator, the first match is outlined. `limit` (default 200) caps the elements listed, and the rest are counted. Iframe contents need `switchToFrame` first, and shadow DOM is not entered. In the `inspect` toolset. |
 
-Example: `locatorType=xpath`, `locatorValue=//input`, `includeAncestors=true` returns one entry per `<input>` on the page, each annotated with exactly the ancestor path and sibling position needed to disambiguate it from every other `<input>`.
+`getPageElements` example: `locatorType=xpath`, `locatorValue=//input`, `includeAncestors=true` returns one entry per `<input>` on the page, each annotated with exactly the ancestor path and sibling position needed to disambiguate it from every other `<input>`.
+
+`getPageOutline` on a page with a search form:
+
+```text
+Outline of the page: 5 elements, each with a By for the test. 1 hidden one left out.
+
+nav.navbar:
+  link "Labor" By.xpath("//a[normalize-space()='Labor']")
+main:
+  h2 "Current Batches"
+  img "Add Button" By.id("addNew")
+  form#search "Find batch":
+    input "Batch number" = "123" By.id("batchNo")
+    select "Status" = "A - ACTIVE" By.id("status")
+    button "Search" By.cssSelector("button.btn") [disabled]
+```
 
 #### Whole-page results go to a file
 
 `getPageSource`, `getPageScripts` and `getPageStyles` save their result to a file and return only its path, size and the page it came from. A whole page can run to hundreds of kilobytes, and anything a tool returns stays in the chat and is sent again on every later turn; an agent with file tools (Claude Code, Copilot agent mode and so on) searches the file for the part it needs instead.
 
-`getPageElements` answers directly up to 20,000 characters (about 5,000 tokens; change with `--selenium.mcp.inline-limit=<n>`), which a locator usually keeps it under. A larger result — the whole page of most real apps, or `//div` with descendants — goes to a file too, and the reply gives its path, `totalMatches`/`returnedMatches`/`truncated`, and how to narrow the query.
+`getPageElements` and `getPageOutline` answer directly up to 20,000 characters (about 5,000 tokens; change with `--selenium.mcp.inline-limit=<n>`), which a locator usually keeps it under. A larger result — the whole page of most real apps, or `//div` with descendants — goes to a file too, and the reply gives its path, `totalMatches`/`returnedMatches`/`truncated`, and how to narrow the query.
 
 - Files go to `.selenium-mcp/` in the server's working directory (usually the project the MCP client opened), which gets a `.gitignore` ignoring everything in it. If that folder can't be created, they go to `selenium-mcp/` in the temp directory. Choose the folder with `--selenium.mcp.output-dir=<path>`.
 - JSON is pretty-printed and HTML gets one tag per line, so a search hit is one element rather than the whole page.
@@ -500,6 +517,7 @@ src/main/java/com/voltajeba/selenium/mcp/
 │   ├── Navigator.java              # Navigation (get/back/forward/refresh/url/title)
 │   ├── ElementInteractor.java      # click / sendKeys
 │   ├── PageSourceInspector.java    # JS-driven scripts/styles/element-tree extraction, backing PageSourceTools
+│   ├── PageOutliner.java           # JS-driven outline of the visible interactive elements with a locator each, backing getPageOutline
 │   ├── ElementInspector.java       # Read-only element queries
 │   ├── WaitHelper.java             # Explicit waits, incl. page load / JS condition / element count
 │   ├── AutoWaiter.java             # Session wait strategy around every action; records what each one set off

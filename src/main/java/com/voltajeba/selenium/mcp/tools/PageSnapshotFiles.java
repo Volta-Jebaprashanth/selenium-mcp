@@ -49,7 +49,8 @@ public class PageSnapshotFiles {
         PAGE_ELEMENTS("page-elements", "json", "Page elements"),
         PAGE_SCRIPTS("page-scripts", "json", "Page scripts"),
         PAGE_STYLES("page-styles", "json", "Page styles"),
-        MATCHING_ELEMENTS("matching-elements", "json", "Matching elements");
+        MATCHING_ELEMENTS("matching-elements", "json", "Matching elements"),
+        PAGE_OUTLINE("page-outline", "txt", "Page outline");
 
         final String prefix;
         final String extension;
@@ -203,6 +204,9 @@ public class PageSnapshotFiles {
             } catch (IOException e) {
                 return content;
             }
+        }
+        if (!kind.extension.equals("html")) {
+            return content;
         }
         // One tag per line, so a grep hit is one element rather than the whole minified page.
         return content.replaceAll(">\\s*<", ">\n<");

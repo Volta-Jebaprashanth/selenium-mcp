@@ -22,7 +22,7 @@ import java.util.Set;
  * ({@link Navigator}, {@link ElementInteractor}, {@link ElementInspector}, {@link ClickabilityChecker}, {@link MatchInspector}, {@link LocatorCode}, {@link WaitHelper},
  * {@link AlertHandler}, {@link FrameHandler}, {@link WindowManager}, {@link CookieManager},
  * {@link ScreenshotTaker}, {@link ScriptRunner}, {@link ActionsHelper}, {@link SelectHelper},
- * {@link FileHelper}, {@link NetworkMonitor}, {@link ConsoleLogMonitor}, {@link PageSourceInspector},
+ * {@link FileHelper}, {@link NetworkMonitor}, {@link ConsoleLogMonitor}, {@link PageSourceInspector}, {@link PageOutliner},
  * {@link InitScriptManager}, {@link AutoWaiter}, {@link FeedbackObserver})
  * act on the driver for the current session. Any of these can be swapped independently without
  * touching the others.
@@ -59,6 +59,7 @@ public class Tools {
     private NetworkMonitor networkMonitor;
     private ConsoleLogMonitor consoleLogMonitor;
     private PageSourceInspector pageSourceInspector;
+    private PageOutliner pageOutliner;
     private InitScriptManager initScriptManager;
     private AutoWaiter autoWaiter;
 
@@ -186,6 +187,7 @@ public class Tools {
         networkMonitor = null;
         consoleLogMonitor = null;
         pageSourceInspector = null;
+        pageOutliner = null;
         initScriptManager = null;
         autoWaiter = null;
     }
@@ -265,6 +267,21 @@ public class Tools {
                                   boolean visibleOnly) {
         return requirePageSourceInspector().getElements(locatorType, locatorValue, includeAncestors,
                 includeDescendants, includeSiblings, maxDepth, limit, visibleOnly);
+    }
+
+    /** The page's visible interactive elements with a locator each; the open dialog only, if one is open. */
+    public PageOutliner.Outline getPageOutline(int limit) {
+        return requirePageOutliner().outline(limit);
+    }
+
+    /** As {@link #getPageOutline(int)}, for the first element {@code root} matches; null means the page. */
+    public PageOutliner.Outline getPageOutline(By root, int limit) {
+        return requirePageOutliner().outline(root, limit);
+    }
+
+    /** As {@link #getPageOutline(By, int)}; a null locator type means the page. */
+    public PageOutliner.Outline getPageOutline(String locatorType, String locatorValue, int limit) {
+        return getPageOutline(locatorType == null ? null : locators.toBy(locatorType, locatorValue), limit);
     }
 
     // -- Element interaction --
@@ -1075,6 +1092,7 @@ public class Tools {
         this.networkMonitor = new NetworkMonitor(driver);
         this.consoleLogMonitor = new ConsoleLogMonitor(driver);
         this.pageSourceInspector = new PageSourceInspector(driver, locators);
+        this.pageOutliner = new PageOutliner(driver);
         this.initScriptManager = new InitScriptManager(driver);
         this.autoWaiter = new AutoWaiter(driver, new FeedbackObserver(driver));
         this.networkMonitor.setStepSource(autoWaiter::currentStep);
@@ -1168,6 +1186,11 @@ public class Tools {
     private PageSourceInspector requirePageSourceInspector() {
         session.requireDriver();
         return pageSourceInspector;
+    }
+
+    private PageOutliner requirePageOutliner() {
+        session.requireDriver();
+        return pageOutliner;
     }
 
     private InitScriptManager requireInitScriptManager() {

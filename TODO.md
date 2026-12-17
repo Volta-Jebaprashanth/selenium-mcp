@@ -139,7 +139,7 @@ Every item below was checked against the code at `877fb05`. The causes the items
 
 1. P1 items 1–3. They are independent and touch only the wait path. **Done.**
 2. Modal detection, then `getPageElements`, then duplicate matches. These share one page script. **Done.**
-3. `LocatorSuggester`, then the `label` strategy, then the Java line, then the outline view. **Suggester, `label` and the Java line done.**
+3. `LocatorSuggester`, then the `label` strategy, then the Java line, then the outline view. **Done.**
 4. Toasts, then the covering-element names. **Toasts done.**
 5. Everything else.
 
@@ -310,8 +310,14 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
 
 ## P3: polish
 
-- [ ] **Add an outline view of the page.** *(Run 1)*
-  A short indented view of the visible, interactive elements, each with its best locator.
+- [x] **Add an outline view of the page.** *(Run 1)* **Done:** `getPageOutline` in `inspect`, backed by `webdriver/PageOutliner` (`Tools.getPageOutline`).
+  - **Script:** one call, `STATE_FN` + `MODAL_FN` + `SUGGEST_FN` + the walk. Each visible interactive element gets `suggestLocator`'s `By` (with `(N matches, index=i)` when not unique). Elements are grouped under `nav`/`header`/`main`/`footer`/`aside`/`form`/`fieldset`/`table`/`dialog` and their ARIA roles (plus menus, tablists, toolbars, listboxes), with the `h1`–`h6` headings above them. Groups with nothing to act on are dropped. Visibility is `interactState(el, false)`, so nothing scrolls.
+  - **Icons:** `<img>`/`<svg>` with an id, title, alt or aria-label, whatever their role. A pointer-cursor `<i>`/`<span>` with a title or aria-label also counts, with the attribute checked before `getComputedStyle`. `isInteractive`/`STATE_FN` are unchanged, so the `Waits` helper is too. The P3 item for `getPageElements` trees is still open.
+  - **Line:** `kind "name" [= "value"] By [(N matches, index=i)] [flags]`. The name is the aria-label, aria-labelledby, `<label>` (its own words, without a wrapped `<select>`'s options), placeholder, text, alt or title. The value is a field's text or a `<select>`'s chosen option; a password is only flagged `filled`. Flags: disabled, readonly, checked, selected, expanded/collapsed, offscreen, covered by, behind dialog.
+  - **Dialog:** with no locator and an open dialog, only the dialog is outlined, and the visible elements behind it are counted. `tagName=body` outlines everything, marking `[behind dialog]`.
+  - **Deviations:** the output is text, not JSON, since it is meant to be read; over the inline limit it goes to a `.txt` file (new `PageSnapshotFiles.Kind.PAGE_OUTLINE`, and `format()` now only re-breaks HTML). Native controls' descendants are skipped; a `<div onclick>`/tabindex wrapper's are listed under it. Iframes are listed with a hint to `switchToFrame`, and shadow DOM isn't entered. A locator outlines its first match only.
+  - **Tests:** `PageOutlinerTest` (mocked driver: script arguments, parsing, rendering) and two `ChromeIntegrationTest` cases (a page with the Run 1 traps, and `MODAL_PAGE`).
+  - **Original item:** a short indented view of the visible, interactive elements, each with its best locator.
   - Include `role=presentation` images that have an `id`, `title` or `alt`. Playwright's snapshot dropped the plus, save and close icons on this app (P#11–P#14).
   - Give each element a locator, not a ref.
   - Put it in a non-`core` toolset unless it replaces something already in `core`.

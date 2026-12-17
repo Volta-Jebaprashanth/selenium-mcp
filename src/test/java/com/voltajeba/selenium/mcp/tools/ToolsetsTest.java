@@ -43,7 +43,7 @@ class ToolsetsTest {
     void everyToolIsInExactlyOneToolset() {
         List<String> tools = new ArrayList<>();
         TOOL_CLASSES.forEach(c -> tools.addAll(toolNames(c)));
-        assertEquals(123, tools.size(), "tool count");
+        assertEquals(124, tools.size(), "tool count");
         assertEquals(tools.size(), new HashSet<>(tools).size(), "duplicate tool names");
 
         List<String> untagged = tools.stream().filter(t -> Toolsets.toolsetOf(t) == null).toList();
@@ -58,7 +58,7 @@ class ToolsetsTest {
     void toolsetSizesMatchTheDesign() {
         assertEquals(List.of("core", "navigation", "inspect", "actions", "network", "waits", "select", "scripts",
                 "http", "frames", "alerts", "cookies", "output"), List.copyOf(Toolsets.names()));
-        assertEquals(List.of(22, 15, 14, 12, 13, 12, 6, 6, 6, 5, 5, 5, 2), Toolsets.names().stream()
+        assertEquals(List.of(22, 15, 15, 12, 13, 12, 6, 6, 6, 5, 5, 5, 2), Toolsets.names().stream()
                 .map(n -> Toolsets.toolset(n).tools().size()).toList());
     }
 

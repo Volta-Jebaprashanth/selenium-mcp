@@ -36,9 +36,10 @@ public final class Toolsets {
                 "back", "forward", "refresh", "getTitle", "openNewTab", "closeCurrentWindow", "getWindowHandle",
                 "getWindowHandles", "switchToWindow", "getWindowSize", "setWindowSize", "setWindowPosition",
                 "maximizeWindow", "minimizeWindow", "fullscreenWindow");
-        add("inspect", "element attributes, CSS, geometry and state; the full element tree, page source, scripts and styles",
-                "getAttribute", "getCssValue", "getTagName", "getElementLocation", "getElementSize", "getElementsText",
-                "countElements", "isClickable", "isDisplayed", "isEnabled", "isSelected",
+        add("inspect", "an outline of the page with a locator per element; element attributes, CSS, geometry and "
+                        + "state; page source, scripts and styles",
+                "getPageOutline", "getAttribute", "getCssValue", "getTagName", "getElementLocation", "getElementSize",
+                "getElementsText", "countElements", "isClickable", "isDisplayed", "isEnabled", "isSelected",
                 "getPageSource", "getPageScripts", "getPageStyles");
         add("actions", "double/right click, hover, click-and-hold, drag and drop, scrolling and file upload",
                 "doubleClick", "rightClick", "hover", "clickAndHold", "releaseClick", "dragAndDrop",

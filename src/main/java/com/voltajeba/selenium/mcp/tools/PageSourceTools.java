@@ -3,6 +3,7 @@ package com.voltajeba.selenium.mcp.tools;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
+import com.voltajeba.selenium.mcp.webdriver.PageOutliner;
 import com.voltajeba.selenium.mcp.webdriver.Tools;
 
 /**
@@ -35,6 +36,7 @@ public class PageSourceTools {
             + "ancestors, siblings or descendants.";
     private static final int DEFAULT_MAX_DEPTH = 20;
     private static final int DEFAULT_LIMIT = 50;
+    static final int DEFAULT_OUTLINE_LIMIT = 200;
 
     static final String SAVED_TO_FILE = " Saved to a file under .selenium-mcp; the result gives its path, for you to "
             + "search with your file tools (returned directly instead when the server runs with "
@@ -167,5 +169,101 @@ public class PageSourceTools {
                 return sessions.label() + "Failed to get page elements: " + ErrorMessages.of(e);
             }
         }
+    }
+
+    @McpTool(description = "Outline what a test can act on: one line per visible interactive element (links, "
+            + "buttons, fields, selects, checkboxes, ARIA widgets, onclick/tabindex elements, and icons: <img>/<svg> "
+            + "with an id, title, alt or aria-label, pointer-cursor <i>/<span> with a title), indented under the "
+            + "landmarks, forms, fieldsets, tables, menus and dialogs that hold them, with the headings above them. "
+            + "Each line is: kind \"name\" [= \"current value\"] By [(N matches, index=i)] [flags], e.g. "
+            + "select \"Batch status\" = \"F - FUTURE\" By.id(\"status\") or "
+            + "img \"Add New\" By.cssSelector(\"img[title='Add New']\") [covered by div.toast]. The name is the "
+            + "aria-label, <label>, placeholder, text, alt or title; the By is the Selenium Java locator getPageElements "
+            + "suggests, unique unless the matches count says otherwise (then pass index). Flags: disabled, readonly, "
+            + "checked, selected, expanded/collapsed, filled (a password, never shown), offscreen, covered by <element>, "
+            + "behind dialog. Hidden elements are left out and counted. "
+            + "\n\nWhile a modal or dialog is open, only the dialog is outlined and what is behind it is counted; give "
+            + "locatorType=tagName, locatorValue=body to see the whole page. With a locator, the first element it "
+            + "matches is outlined (e.g. css form#search). Use it for a first look at a page or popup, then "
+            + "getPageElements for the details of a few elements. Iframe contents need switchToFrame first; shadow DOM "
+            + "is not entered. It only reads the page.")
+    public String getPageOutline(
+            @McpToolParam(description = LOCATOR_TYPE_DESC + " Omit, with locatorValue, for the page (or the open "
+                    + "dialog).", required = false)
+            String locatorType,
+            @McpToolParam(description = "The locator value of the container to outline, e.g. form#search for css. "
+                    + "Omit, with locatorType, for the page.", required = false)
+            String locatorValue,
+            @McpToolParam(description = "Max number of elements to list; the rest are counted. Defaults to "
+                    + DEFAULT_OUTLINE_LIMIT + ".", required = false)
+            Integer limit) {
+        boolean noType = locatorType == null || locatorType.isBlank();
+        boolean noValue = locatorValue == null || locatorValue.isBlank();
+        if (noType != noValue) {
+            return "Give both locatorType and locatorValue, or neither for the page.";
+        }
+        if (limit != null && limit < 1) {
+            return "limit must be 1 or more.";
+        }
+        synchronized (sessions) {
+            Tools tools = sessions.active();
+            if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
+            try {
+                int max = limit == null ? DEFAULT_OUTLINE_LIMIT : limit;
+                PageOutliner.Outline outline = noType ? tools.getPageOutline(max)
+                        : tools.getPageOutline(locatorType, locatorValue, max);
+                String root = noType ? null : locatorType + "=" + locatorValue;
+                String summary = outlineSummary(outline, root);
+                String text = summary + "\n\n" + outline.render() + outlineFooter(outline, max);
+                return snapshots.deliverIfLarge(PageSnapshotFiles.Kind.PAGE_OUTLINE, text.strip(), tools,
+                        summary + " To get it directly instead, give a lower limit or a locator for the part of the "
+                                + "page you need, e.g. css=form or css=nav.");
+            } catch (Exception e) {
+                return sessions.label() + "Failed to outline the page: " + ErrorMessages.of(e);
+            }
+        }
+    }
+
+    /** The first line: what was outlined and what was left out. */
+    static String outlineSummary(PageOutliner.Outline outline, String root) {
+        StringBuilder s = new StringBuilder("Outline of ");
+        if (root != null) {
+            s.append(outline.rootMatches() > 1 ? "the first of " + outline.rootMatches() + " matches of " : "")
+                    .append(root);
+        } else if (outline.dialogOnly()) {
+            s.append("the open dialog ").append(outline.openModal());
+        } else {
+            s.append("the page");
+        }
+        s.append(": ").append(outline.listed()).append(outline.listed() == 1 ? " element" : " elements");
+        if (outline.listed() > 0) s.append(", each with a By for the test");
+        s.append('.');
+        if (outline.hidden() > 0) {
+            s.append(' ').append(outline.hidden()).append(" hidden ").append(outline.hidden() == 1 ? "one" : "ones")
+                    .append(" left out.");
+        }
+        if (outline.dialogOnly()) {
+            s.append(' ').append(outline.behindDialog()).append(" visible ")
+                    .append(outline.behindDialog() == 1 ? "element is" : "elements are")
+                    .append(" behind the dialog, not listed: give locatorType=tagName, locatorValue=body to list them, "
+                            + "marked [behind dialog].");
+        } else if (outline.openModal() != null) {
+            s.append(" Open dialog: ").append(outline.openModal())
+                    .append("; a locator whose first match is [behind dialog] hits the page behind it in a test too.");
+        }
+        return s.toString();
+    }
+
+    private static String outlineFooter(PageOutliner.Outline outline, int limit) {
+        StringBuilder s = new StringBuilder();
+        if (outline.notListed() > 0) {
+            s.append('\n').append(outline.notListed()).append(" more visible ")
+                    .append(outline.notListed() == 1 ? "element is" : "elements are").append(" not listed (limit ")
+                    .append(limit).append("): give a locator for the part of the page you need, or a higher limit.");
+        }
+        if (outline.frames()) {
+            s.append("\nAn iframe's elements aren't listed: switchToFrame into it, then getPageOutline again.");
+        }
+        return s.toString();
     }
 }
