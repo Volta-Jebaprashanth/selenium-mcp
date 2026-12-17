@@ -140,7 +140,7 @@ Every item below was checked against the code at `877fb05`. The causes the items
 1. P1 items 1–3. They are independent and touch only the wait path. **Done.**
 2. Modal detection, then `getPageElements`, then duplicate matches. These share one page script. **Done.**
 3. `LocatorSuggester`, then the `label` strategy, then the Java line, then the outline view. **Suggester, `label` and the Java line done.**
-4. Toasts, then the covering-element names.
+4. Toasts, then the covering-element names. **Toasts done.**
 5. Everything else.
 
 **Cross-cutting rules found in the review:**
@@ -263,7 +263,17 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
   - **Fix:** in `AutoWaiter.run`/`runCoverable`, read `getCurrentUrl()` before the action and after the configured settle. If the URL changed, record it on `WaitRecord`. Add a result line such as: `URL changed to …#/swms/appinfo. In the test: wait.until(ExpectedConditions.urlContains("/swms/appinfo"))`. Strip the query string. Skip the line on `UnhandledAlertException`. Under `NONE` the route may not have changed yet, so say nothing rather than guess.
   - **Test:** `AutoWaiterTest` with a mocked driver that returns two URLs, and a `location.hash` button in `ChromeAutoWaitIntegrationTest`.
 
-- [ ] **Report toasts and alerts that appear during a step.** *(Runs 1 and 2)*
+- [x] **Report toasts and alerts that appear during a step.** *(Runs 1 and 2)* **Done:** `webdriver/FeedbackObserver` + `feedback-observer.js`, reported by `tools/FeedbackNotes` as a `[feedback]` note.
+  - **Script:** a `MutationObserver` (child list, text, and `class`/`style`/`hidden`/`open`/`aria-hidden` attributes) records each element matching `FeedbackObserver.SELECTOR` once it is shown with text. That covers an added toast, text put into an existing live region, and a Bootstrap `.toast` that gains `show`. The innermost match wins. "Shown" means it has a size and isn't `visibility: hidden`. Opacity is ignored, since a fading-in toast is still at 0 when its class changes. Up to 20 messages are held, with text cut to 120 chars. It runs inside a function after `STATE_FN` (for `shortDescription`), so nothing leaks into the page. It isn't in `wait-tracker.js` or the `Waits` helper.
+  - **When:** `AutoWaiter.runCoverable` calls `beforeStep` (what appeared since the previous step returned, attributed to that step) and `afterStep` (what appeared during the step, after the settle). It does this under every strategy, `NONE` included, and also for failed steps. Each step's feedback is consumed once (`Tools.consumeStepFeedback`), and only if it belongs to the current step.
+  - **Installing:** `Page.addScriptToEvaluateOnNewDocument` on Chrome/Edge, registered lazily before the first action and removed on disconnect from an attached browser. Other browsers install it before an action, or after one that loaded a page without it.
+  - **Wording:** each message gives its `tag#id.class`, text, time to appear, and "still shown" or "gone after N". The first message also gets a `WebDriverWait ... textToBePresentInElementLocated(By.cssSelector(<id, else the class or role that matched>), <start of its first line>)` and the advice to make a lasting result the main assertion. Messages from after the previous step say "that step's feedback, not this one's". `afterAction` and `failureHint` append the note, so every action tool has it with no per-tool change. A failure can show the toast that covered its target.
+  - **Alerts (bug found on the way):** in Chrome, any page script run while a JS alert is open *dismisses* the alert. With tracking on, `AutoWaiter`'s `mark`/`settle` scripts already did that to an alert a click opened, before `acceptAlert` could answer it. `AutoWaiter` now asks the driver (`switchTo().alert()`) before and after each action. While an alert is open, it skips the tracker and observer scripts, and the settle records no wait. An alert that opens *mid*-settle can still be dismissed by a poll. That is pre-existing and rarer, and isn't handled.
+  - **Deviations:**
+    - The wait timeout is twice the time the message took to appear, and at least 5 s, rather than "short". A short timeout makes the test fail on a slow CI backend, and the lasting-result advice covers flakiness.
+    - Messages are reported with the next *action*, not the next call of any tool.
+    - On Chrome, a server-rendered `.alert` on a page that loads is reported for the navigation step. That is technically true, and it's kept.
+  - **Tests:** `FeedbackNotesTest`, `FeedbackObserverTest` (mocked driver: before/during split, installing, no script while an alert is open, failed steps), and `ChromeFeedbackIntegrationTest`. The integration test covers a toast gone after 300 ms, one that stays, one after a request under `NONE` (reported at the next step) and under a network wait (in its own step), a Bootstrap-style class change, and `acceptAlert` after a click opens an alert under both strategies.
   - **Problem:** the "Saved Successfully" toast covered the popup's icons (S#38) but was gone by the next call (S#39). The test has no locator for the save confirmation and relies on the weaker signal "`#batchNo` disabled". Playwright happened to catch it as `role=alert` (P#29).
   - **Fix:**
     - Add a new page script, e.g. `webdriver/feedback-observer.js`, installed the way the tracker is. Its `MutationObserver` records elements added during the step that match `[role=alert], [role=status], [aria-live], .toast, .alert, .snackbar, .notification, .Toastify__toast`.

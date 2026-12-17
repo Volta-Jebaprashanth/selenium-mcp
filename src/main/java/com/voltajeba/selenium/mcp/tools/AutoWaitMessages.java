@@ -78,10 +78,15 @@ final class AutoWaitMessages {
     }
 
     /**
-     * @return a note on what the last action set off and what the generated test needs for it, or an
-     * empty string when there is nothing to say
+     * @return a note on what the last action set off and what the generated test needs for it, then the
+     * toasts and alerts the page showed around it ({@link FeedbackNotes}), or an empty string when there is
+     * nothing to say
      */
     static String afterAction(Tools tools) {
+        return waitNote(tools) + FeedbackNotes.forLastStep(tools);
+    }
+
+    private static String waitNote(Tools tools) {
         WaitRecord record;
         try {
             record = tools.getLastWaitRecord();
@@ -121,9 +126,14 @@ final class AutoWaitMessages {
     }
 
     /**
-     * @return a hint for failures a missing wait typically causes, or an empty string
+     * @return a hint for failures a missing wait typically causes, then the toasts and alerts the page showed
+     * around the step ({@link FeedbackNotes}) - one may be what covered the target - or an empty string
      */
     static String failureHint(Tools tools, Exception e) {
+        return waitHint(tools, e) + FeedbackNotes.forLastStep(tools);
+    }
+
+    private static String waitHint(Tools tools, Exception e) {
         if (!(e instanceof NoSuchElementException || e instanceof ElementClickInterceptedException
                 || e instanceof ElementNotInteractableException || e instanceof StaleElementReferenceException)) {
             return "";

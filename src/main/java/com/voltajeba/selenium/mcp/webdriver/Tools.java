@@ -23,7 +23,7 @@ import java.util.Set;
  * {@link AlertHandler}, {@link FrameHandler}, {@link WindowManager}, {@link CookieManager},
  * {@link ScreenshotTaker}, {@link ScriptRunner}, {@link ActionsHelper}, {@link SelectHelper},
  * {@link FileHelper}, {@link NetworkMonitor}, {@link ConsoleLogMonitor}, {@link PageSourceInspector},
- * {@link InitScriptManager}, {@link AutoWaiter})
+ * {@link InitScriptManager}, {@link AutoWaiter}, {@link FeedbackObserver})
  * act on the driver for the current session. Any of these can be swapped independently without
  * touching the others.
  * <p>
@@ -545,6 +545,21 @@ public class Tools {
     }
 
     /**
+     * @return the toasts and alerts the page showed around the last action, once: a second call returns
+     * {@code null}. See {@link FeedbackObserver}.
+     */
+    public FeedbackObserver.StepFeedback consumeStepFeedback() {
+        return requireAutoWaiter().consumeFeedback();
+    }
+
+    /**
+     * @return the last action started (still running, or finished), or {@link AutoWaiter.Step#NONE}
+     */
+    public AutoWaiter.Step getCurrentStep() {
+        return requireAutoWaiter().currentStep();
+    }
+
+    /**
      * @return a Java {@code Waits} helper class that makes the same waits as {@code settings}, for
      * generated tests
      */
@@ -1054,7 +1069,7 @@ public class Tools {
         this.consoleLogMonitor = new ConsoleLogMonitor(driver);
         this.pageSourceInspector = new PageSourceInspector(driver, locators);
         this.initScriptManager = new InitScriptManager(driver);
-        this.autoWaiter = new AutoWaiter(driver);
+        this.autoWaiter = new AutoWaiter(driver, new FeedbackObserver(driver));
         this.networkMonitor.setStepSource(autoWaiter::currentStep);
     }
 

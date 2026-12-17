@@ -1,6 +1,7 @@
 package com.voltajeba.selenium.mcp.webdriver;
 
 import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.NoAlertPresentException;
 import org.openqa.selenium.NoSuchWindowException;
 import org.openqa.selenium.UnhandledAlertException;
 import org.openqa.selenium.WebDriver;
@@ -34,6 +35,10 @@ import java.util.function.Supplier;
  * With the default {@link AutoWaitSettings#NONE} nothing is tracked or waited for, as in plain Selenium.
  * Clicks that had to wait for a covering element are still recorded, since that wait is one the
  * generated test has to make too.
+ * <p>
+ * Around every action it also hands the page to a {@link FeedbackObserver}, if it has one, which reports the
+ * toasts and alerts the action showed. Neither runs a page script while a JavaScript alert is open, before or
+ * after the action: the browser would dismiss the alert, which a plain Selenium test wouldn't do.
  */
 public class AutoWaiter {
 
@@ -49,6 +54,7 @@ public class AutoWaiter {
     private static final int MAX_RECORDS = 500;
 
     private final WebDriver driver;
+    private final FeedbackObserver feedback;
     private final List<WaitRecord> records = new ArrayList<>();
     private AutoWaitSettings settings = AutoWaitSettings.NONE;
     private String initScriptId;
@@ -73,7 +79,15 @@ public class AutoWaiter {
     }
 
     public AutoWaiter(WebDriver driver) {
+        this(driver, null);
+    }
+
+    /**
+     * @param feedback told about every action, or {@code null} to observe nothing
+     */
+    public AutoWaiter(WebDriver driver, FeedbackObserver feedback) {
         this.driver = driver;
+        this.feedback = feedback;
     }
 
     public AutoWaitSettings getSettings() {
@@ -127,24 +141,61 @@ public class AutoWaiter {
      */
     public void runCoverable(String action, Supplier<ElementInteractor.Covered> body) {
         last = null;
+        Step previous = current;
         int number = steps + 1;
         current = new Step(number, action, -1);
+        Boolean alertAfter = null;
         try {
             boolean tracking = settings.waitsAfterActions();
-            if (tracking) {
+            boolean alertBefore = (tracking || feedback != null) && alertOpen();
+            if (feedback != null) {
+                if (alertBefore) {
+                    feedback.skipStep(current, previous);
+                } else {
+                    feedback.beforeStep(current, previous);
+                }
+            }
+            if (tracking && !alertBefore) {
                 mark();
             }
             ElementInteractor.Covered covered = body.get();
             steps++;
+            alertAfter = (tracking || feedback != null) && alertOpen();
             if (tracking) {
-                record(settle(action, covered));
+                record(settle(action, covered, alertAfter));
             } else if (covered.by() != null) {
                 record(new WaitRecord(steps, action, covered.by(), covered.duration(), -1, -1,
                         Duration.ZERO, false, 0, List.of(), Duration.ZERO, false, false));
             }
         } finally {
             current = new Step(number, action, System.currentTimeMillis());
+            observeAfter(alertAfter);
         }
+    }
+
+    /**
+     * @param alertAfter whether an alert was open after the action, or {@code null} if the action failed
+     *                   before that was checked
+     */
+    private void observeAfter(Boolean alertAfter) {
+        if (feedback == null) {
+            return;
+        }
+        try {
+            if (!(alertAfter != null ? alertAfter : alertOpen())) {
+                feedback.afterStep();
+            }
+        } catch (RuntimeException ignored) {
+            // reporting must never replace the action's own outcome
+        }
+    }
+
+    /**
+     * @return what the observer saw around the last action, once (see {@link FeedbackObserver#consume()}),
+     * or {@code null}
+     */
+    public FeedbackObserver.StepFeedback consumeFeedback() {
+        return feedback == null ? null : feedback.consume();
     }
 
     /**
@@ -184,16 +235,40 @@ public class AutoWaiter {
         } catch (WebDriverException ignored) {
             // the browser or its debugging connection may already be gone
         }
+        if (feedback != null) {
+            feedback.close();
+        }
     }
 
-    private WaitRecord settle(String action, ElementInteractor.Covered covered) {
+    /**
+     * Asks the driver, not the page: any page script run while an alert is open dismisses it.
+     */
+    private boolean alertOpen() {
+        try {
+            driver.switchTo().alert();
+            return true;
+        } catch (NoAlertPresentException e) {
+            return false;
+        } catch (WebDriverException e) {
+            rethrowIfBrowserGone(e);
+            return false;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * @param alertOpen an alert is open, so the page can't be checked without dismissing it: nothing is waited for
+     */
+    private WaitRecord settle(String action, ElementInteractor.Covered covered, boolean alertOpen) {
         long networkIdle = settings.networkIdle().toMillis();
         long animationIdle = settings.animationIdle().toMillis();
         Settling settling = new Settling();
+        settling.blocked = alertOpen;
 
         Duration networkWaited = Duration.ZERO;
         boolean networkTimedOut = false;
-        if (settings.waitsForNetwork()) {
+        if (settings.waitsForNetwork() && !settling.blocked) {
             long start = System.nanoTime();
             networkTimedOut = !settling.await("network", start + settings.networkTimeout().toNanos(),
                     networkIdle, animationIdle, Status::networkIdle);

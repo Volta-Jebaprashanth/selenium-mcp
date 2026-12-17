@@ -1,0 +1,190 @@
+package com.voltajeba.selenium.mcp.tools;
+
+import com.sun.net.httpserver.HttpServer;
+import com.voltajeba.selenium.mcp.webdriver.AutoWaitSettings;
+import com.voltajeba.selenium.mcp.webdriver.BrowserOptions;
+import com.voltajeba.selenium.mcp.webdriver.FeedbackObserver.Message;
+import com.voltajeba.selenium.mcp.webdriver.FeedbackObserver.StepFeedback;
+import com.voltajeba.selenium.mcp.webdriver.Tools;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.openqa.selenium.By;
+import org.openqa.selenium.support.ui.ExpectedConditions;
+import org.openqa.selenium.support.ui.WebDriverWait;
+
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.Executors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The toasts and alerts {@code FeedbackObserver} reports around each action, against a real headless Chrome.
+ * Opt-in like {@link ChromeIntegrationTest}: {@code mvn test -Dselenium.it=true}.
+ */
+@EnabledIfSystemProperty(named = "selenium.it", matches = "true")
+class ChromeFeedbackIntegrationTest {
+
+    private static final String PAGE = """
+            <!doctype html><html><head><link rel="icon" href="data:,"><title>feedback</title>
+            <style>
+              .toast { display: none; }
+              .toast.show { display: block; }
+            </style>
+            <script>
+              function toast(text, millis, role) {
+                var d = document.createElement('div');
+                d.setAttribute('role', role || 'alert');
+                d.textContent = text;
+                document.body.appendChild(d);
+                if (millis) setTimeout(function () { d.remove(); }, millis);
+              }
+            </script></head><body>
+              <button id="blink" onclick="toast('Saved Successfully', 300)">Blink</button>
+              <button id="stay" onclick="toast('Record kept', 0, 'status')">Stay</button>
+              <button id="later" onclick="fetch('/api/slow').then(function () { toast('Saved after request', 3000); })">Later</button>
+              <button id="show" onclick="document.getElementById('batchToast').classList.add('show')">Show</button>
+              <button id="pop" onclick="alert('Sure?')">Pop</button>
+              <button id="nothing">Nothing</button>
+              <div class="toast" id="batchToast"><strong>Batch</strong><div>Batch 42 created</div></div>
+            </body></html>
+            """;
+
+    private static HttpServer server;
+    private static BrowserSessions sessions;
+    private static Tools tools;
+    private static String baseUrl;
+
+    @BeforeAll
+    static void start() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(Executors.newCachedThreadPool());
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if (path.equals("/api/slow")) {
+                try {
+                    Thread.sleep(600);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            byte[] body = (path.startsWith("/api") ? "ok" : PAGE).getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", path.startsWith("/api") ? "text/plain" : "text/html");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        server.start();
+        baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+        sessions = new BrowserSessions(5);
+        tools = sessions.open(BrowserSessions.DEFAULT_SESSION,
+                t -> t.openBrowser("chrome", new BrowserOptions(true, false, "800x600", null)));
+    }
+
+    @AfterAll
+    static void stop() {
+        if (sessions != null) sessions.closeAll();
+        if (server != null) server.stop(0);
+    }
+
+    @BeforeEach
+    void load() {
+        tools.setAutoWait(AutoWaitSettings.NONE);
+        tools.navigateTo(baseUrl + "/");
+        tools.consumeStepFeedback();
+    }
+
+    @Test
+    void aMessageShownDuringTheStepIsReportedStillShown() {
+        tools.click(By.id("stay"));
+
+        StepFeedback feedback = tools.consumeStepFeedback();
+        Message message = only(feedback.during());
+        assertEquals("Record kept", message.text());
+        assertEquals("[role='status']", message.css());
+        assertTrue(message.stillShown());
+        assertTrue(feedback.afterPrevious().isEmpty());
+        assertNull(tools.consumeStepFeedback(), "each step's feedback is handed over once");
+    }
+
+    @Test
+    void aMessageGoneBeforeTheStepReturnedIsReportedGone() {
+        tools.setAutoWait(settings(500));
+
+        tools.click(By.id("blink"));
+
+        Message message = only(tools.consumeStepFeedback().during());
+        assertEquals("Saved Successfully", message.text());
+        assertFalse(message.stillShown());
+        assertTrue(message.shownMillis() >= 250 && message.shownMillis() < 1500, message.toString());
+    }
+
+    @Test
+    void aMessageAfterTheStepReturnedIsReportedWithTheNextStep() {
+        tools.click(By.id("later"));
+        assertTrue(tools.consumeStepFeedback().isEmpty(), "with no wait strategy the step returns before the response");
+        new WebDriverWait(tools.getDriver(), Duration.ofSeconds(5))
+                .until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector("[role='alert']"), "Saved"));
+
+        String result = new BrowserTools(sessions).click("id", "nothing", null, null, null);
+
+        assertTrue(result.contains("(click By.id: later) returned, the page showed div \"Saved after request\""), result);
+        assertTrue(result.contains("that step's feedback, not this one's"), result);
+        assertTrue(result.contains("textToBePresentInElementLocated(By.cssSelector(\"[role='alert']\"), "
+                + "\"Saved after request\")"), result);
+    }
+
+    @Test
+    void aNetworkWaitBringsTheMessageIntoTheStepThatCausedIt() {
+        tools.setAutoWait(settings(300));
+
+        tools.click(By.id("later"));
+
+        Message message = only(tools.consumeStepFeedback().during());
+        assertEquals("Saved after request", message.text());
+        assertTrue(message.afterMillis() >= 500, message.toString());
+    }
+
+    @Test
+    void anExistingToastShownByAClassChangeIsReported() {
+        tools.click(By.id("show"));
+
+        Message message = only(tools.consumeStepFeedback().during());
+        assertEquals("#batchToast", message.css());
+        assertEquals("Batch Batch 42 created", message.text());
+        assertEquals("Batch", message.firstLine());
+    }
+
+    @Test
+    void anAlertTheStepOpensIsLeftForTheTestToAnswer() {
+        for (AutoWaitSettings settings : List.of(AutoWaitSettings.NONE, settings(300))) {
+            tools.setAutoWait(settings);
+
+            tools.click(By.id("pop"));
+
+            assertEquals("Sure?", tools.getAlertText(), "checking the page would have dismissed the alert");
+            tools.acceptAlert();
+            assertEquals("Pop", tools.getText(By.id("pop")), "the page is usable again");
+        }
+    }
+
+    private static Message only(List<Message> messages) {
+        assertEquals(1, messages.size(), messages.toString());
+        return messages.getFirst();
+    }
+
+    private static AutoWaitSettings settings(long networkIdleMillis) {
+        return new AutoWaitSettings(Duration.ZERO, Duration.ofMillis(networkIdleMillis), AutoWaitSettings.DEFAULT_TIMEOUT,
+                Duration.ZERO, AutoWaitSettings.DEFAULT_TIMEOUT, List.of());
+    }
+}
