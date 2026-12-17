@@ -39,8 +39,38 @@ public class FeedbackObserver {
     public static final String SELECTOR = "[role=alert], [role=status], [aria-live]:not([aria-live=off]), "
             + ".toast, .alert, .snackbar, .notification, .Toastify__toast";
 
+    /**
+     * Defines {@code locatorCss(el)}: a CSS selector for a feedback message and the ones like it - its id, else
+     * the class or attribute that made it one. Shared with {@link ClickabilityChecker}'s covering-element report,
+     * so a toast is named the same way in both.
+     */
+    static final String CSS_FN = """
+            var FEEDBACK_STABLE_CLASSES = ['Toastify__toast', 'snackbar', 'toast'];
+            var FEEDBACK_LATER_CLASSES = ['alert', 'notification'];
+
+            function stableId(el) {
+                return el.id && !/\\d{4,}|^[\\d:]|:/.test(el.id) ? '#' + CSS.escape(el.id) : null;
+            }
+
+            function locatorCss(el) {
+                var id = stableId(el);
+                if (id) return id;
+                for (var i = 0; i < FEEDBACK_STABLE_CLASSES.length; i++) {
+                    if (el.classList.contains(FEEDBACK_STABLE_CLASSES[i])) return '.' + FEEDBACK_STABLE_CLASSES[i];
+                }
+                var role = el.getAttribute('role');
+                if (role === 'alert' || role === 'status') return "[role='" + role + "']";
+                for (var i = 0; i < FEEDBACK_LATER_CLASSES.length; i++) {
+                    if (el.classList.contains(FEEDBACK_LATER_CLASSES[i])) return '.' + FEEDBACK_LATER_CLASSES[i];
+                }
+                var live = el.getAttribute('aria-live');
+                if (live) return "[aria-live='" + live + "']";
+                return el.tagName.toLowerCase();
+            }
+            """;
+
     static final String SOURCE = "(function () {\nvar FEEDBACK_SELECTOR = " + AutoWaiter.jsString(SELECTOR) + ";\n"
-            + ClickabilityChecker.STATE_FN + load() + "\n})();";
+            + ClickabilityChecker.STATE_FN + CSS_FN + load() + "\n})();";
 
     private static final String TAKE_JS =
             "var f = window.__seleniumMcpFeedback; return f ? f.take() : null;";

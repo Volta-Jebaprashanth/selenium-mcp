@@ -72,6 +72,24 @@ class ChromeIntegrationTest {
             </body></html>
             """;
 
+    // The SWMS trap: a "Saved Successfully" toast over the popup's save icon. A modal backdrop is not transient.
+    private static final String TOAST_PAGE = """
+            <!doctype html><html><head><link rel="icon" href="data:,"><title>toast</title></head><body>
+              <img id="save-button" title="Save" src="data:," onclick="window.clicked='save'"
+                   style="position:absolute;top:10px;left:10px;width:40px;height:40px">
+              <div class="Toastify__toast" role="alert"
+                   style="position:fixed;top:0;left:0;width:300px;height:80px;background:#efe">
+                <div class="Toastify__toast-body" style="height:100%">Saved Successfully</div>
+              </div>
+              <div class="alert" style="position:absolute;top:100px;left:10px">
+                <button id="inAlert">Dismiss</button>
+              </div>
+              <button id="behind" style="position:absolute;top:200px;left:10px">Behind</button>
+              <div class="modal-backdrop show"
+                   style="position:fixed;top:180px;left:0;right:0;height:80px;background:rgba(0,0,0,.5)"></div>
+            </body></html>
+            """;
+
     // The SWMS trap: a search panel and a popup both have #jobCode, and By.id finds the one behind first.
     private static final String MODAL_PAGE = """
             <!doctype html><html><head><link rel="icon" href="data:,"><title>modal</title></head><body>
@@ -167,6 +185,7 @@ class ChromeIntegrationTest {
             String page = switch (path) {
                 case "/controls" -> CONTROLS_PAGE;
                 case "/overlay" -> OVERLAY_PAGE;
+                case "/toast" -> TOAST_PAGE;
                 case "/modal" -> MODAL_PAGE;
                 case "/inspect" -> INSPECT_PAGE;
                 case "/locate" -> LOCATE_PAGE;
@@ -704,9 +723,11 @@ class ChromeIntegrationTest {
         tools.navigateTo(baseUrl + "/overlay");
         By under = tools.locator("id", "under", null, false);
 
-        assertEquals("false: covered by div#overlay.loading.backdrop", tools.checkClickable(under).describe());
+        assertEquals("false: covered by div#overlay.loading.backdrop (a loading indicator, likely transient: wait until "
+                + "invisibilityOfElementLocated(By.cssSelector(\"#overlay\")) first)", tools.checkClickable(under).describe());
         String waited = new WaitTools(sessions).waitForClickable("id", "under", 1, null, null);
-        assertTrue(waited.contains("covered by div#overlay"), waited);
+        assertTrue(waited.contains("(last covered by div#overlay.loading.backdrop (a loading indicator, likely transient"),
+                waited);
         JsonNode match = new ObjectMapper().readTree(tools.getPageElements(under, false, false, false, 20, 5))
                 .get("matches").get(0);
         assertTrue(match.get("visible").asBoolean());
@@ -723,6 +744,26 @@ class ChromeIntegrationTest {
         assertTrue(clicked.contains("Waits.clickable(driver, <locator>)"), clicked);
         assertEquals("under", tools.executeScript("return window.clicked"));
         assertEquals("true", tools.checkClickable(under).describe());
+    }
+
+    @Test
+    void aToastOverATargetIsNamedWithTheWaitForItToGo() {
+        tools.navigateTo(baseUrl + "/toast");
+        ElementQueryTools query = new ElementQueryTools(sessions);
+
+        String toast = "false: covered by div.Toastify__toast-body (inside toast div.Toastify__toast, likely transient: "
+                + "wait until invisibilityOfElementLocated(By.cssSelector(\".Toastify__toast\")) first)";
+        assertTrue(query.isClickable("id", "save-button", null, null).startsWith(toast),
+                query.isClickable("id", "save-button", null, null));
+        String waited = new WaitTools(sessions).waitForClickable("id", "save-button", 1, null, null);
+        assertTrue(waited.contains("(last covered by div.Toastify__toast-body (inside toast div.Toastify__toast"), waited);
+
+        // a target inside an .alert isn't covered by it; a modal backdrop isn't named as transient
+        assertEquals("true", tools.checkClickable(By.id("inAlert")).describe());
+        assertEquals("false: covered by div.modal-backdrop.show", tools.checkClickable(By.id("behind")).describe());
+
+        tools.executeScript("document.querySelector('.Toastify__toast').remove()");
+        assertEquals("true", tools.checkClickable(By.id("save-button")).describe());
     }
 
     @Test

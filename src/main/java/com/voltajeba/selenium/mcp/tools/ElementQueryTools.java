@@ -139,7 +139,8 @@ public class ElementQueryTools {
 
     @McpTool(description = "Check whether an element can actually be clicked right now: displayed, enabled, and not "
             + "covered by another element such as a loading overlay. Returns \"true\", or \"false: <reason>\" - e.g. "
-            + "\"false: covered by div.spinner-backdrop\". Scrolls the element into view first if needed, as a click would.")
+            + "\"false: covered by div.spinner-backdrop\". When what covers it is a toast or loading indicator, says so and "
+            + "names the CSS to wait for it to go. Scrolls the element into view first if needed, as a click would.")
     public String isClickable(
             @McpToolParam(description = LOCATOR_TYPE_DESC, required = true) String locatorType,
             @McpToolParam(description = "The locator value to find the element", required = true) String locatorValue,

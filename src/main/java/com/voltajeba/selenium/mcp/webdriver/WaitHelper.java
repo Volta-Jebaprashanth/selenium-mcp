@@ -51,7 +51,7 @@ public class WaitHelper {
                     return null;
                 }
                 ClickabilityChecker.Clickability state = clickabilityChecker.check(element);
-                lastCoveredBy = state.coveredBy();
+                lastCoveredBy = state.coveredDescription();
                 return state.clickable() ? element : null;
             }
 

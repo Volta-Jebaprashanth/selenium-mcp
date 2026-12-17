@@ -330,7 +330,7 @@ main:
 | `getCssValue` | Computed CSS property value. |
 | `getTagName` | HTML tag name. |
 | `isDisplayed` / `isEnabled` / `isSelected` | Element state checks. |
-| `isClickable` | Whether a click would reach the element: displayed, enabled and not covered by another element. Returns `true`, or `false: <reason>`, e.g. `false: covered by div.spinner-backdrop`. |
+| `isClickable` | Whether a click would reach the element: displayed, enabled and not covered by another element. Returns `true`, or `false: <reason>`, e.g. `false: covered by div.spinner-backdrop`. When the element on top is a toast or a loading indicator (spinner, `.loading`, `[aria-busy=true]`), the reason says it is likely transient and gives the wait for it to go, e.g. `false: covered by div.Toastify__toast-body (inside toast div.Toastify__toast, likely transient: wait until invisibilityOfElementLocated(By.cssSelector(".Toastify__toast")) first)`. A `waitForClickable` timeout names it the same way. |
 | `getElementSize` / `getElementLocation` | Rendered dimensions / position. |
 | `elementExists` | Whether a locator matches anything, without throwing. |
 | `countElements` | Count of elements matching a locator. |

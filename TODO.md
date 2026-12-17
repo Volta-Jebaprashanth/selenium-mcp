@@ -140,7 +140,7 @@ Every item below was checked against the code at `877fb05`. The causes the items
 1. P1 items 1–3. They are independent and touch only the wait path. **Done.**
 2. Modal detection, then `getPageElements`, then duplicate matches. These share one page script. **Done.**
 3. `LocatorSuggester`, then the `label` strategy, then the Java line, then the outline view. **Done.**
-4. Toasts, then the covering-element names. **Toasts done.**
+4. Toasts, then the covering-element names. **Done.**
 5. Everything else.
 
 **Cross-cutting rules found in the review:**
@@ -325,8 +325,14 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
 - [ ] **Treat pointer-cursor icons as interactive in `getPageElements` trees.** *(Run 2)*
   `ClickabilityChecker.isInteractive` skips `<img>`/`<svg>`/`<span>` with a `title` and `cursor: pointer`, so a descendants tree doesn't flag the save and close icons. It's embedded in the `Waits` helper, so re-check that the helper compiles.
   - **Review:** `serializeDescendants` calls `isInteractive` on every node of a whole-page tree. Check the tag and the `title`/`alt`/`id` first, and call `getComputedStyle` only for the few elements that pass. `cursor` is inherited, so every `<span>` inside a link has `cursor: pointer`; the attribute check is what keeps the list short. The helper's `CLICKABLE` script only calls `interactState`, so this change can't alter any wait.
-- [ ] **Name a temporary covering element in `isClickable` / `waitForClickable` failures.** *(Run 1)*
-  For example: "blocked by toast `.Toastify__toast`, likely transient". Then the agent knows to use `waitForInvisible` on it. Share the selector list with the toast reporting above.
+- [x] **Name a temporary covering element in `isClickable` / `waitForClickable` failures.** *(Run 1)* **Done:** `ClickabilityChecker.COVER_FN` (a reporting script outside `STATE_FN`, so the `Waits` helper is unchanged) runs after `interactState` in `check()`. When the element on top is, or is inside, a toast (`FeedbackObserver.SELECTOR`) or a loading indicator (`ClickabilityChecker.LOADING_SELECTOR`) that doesn't also hold the target, `Clickability.cover()` names it. `describe()` and the `waitForClickable` timeout then read e.g. `covered by div.Toastify__toast-body (inside toast div.Toastify__toast, likely transient: wait until invisibilityOfElementLocated(By.cssSelector(".Toastify__toast")) first)`.
+  - **Shared CSS:** `locatorCss` moved from `feedback-observer.js` to `FeedbackObserver.CSS_FN`, so a toast gets the same selector in `[feedback]` and here.
+  - **Deviations:**
+    - Loading indicators are covered too (`[aria-busy=true]`, `[role=progressbar]`, `.loading`, `.loader`, `.spinner*`, `.loading-overlay`, `.blockUI`), since they are the other common temporary cover. A bare `.overlay`/`.backdrop` isn't included, since a modal backdrop stays while the modal is open.
+    - Wording is Selenium-only (`invisibilityOfElementLocated`), since `webdriver/` doesn't name MCP tools. The agent maps it to `waitForInvisible`.
+    - `click`'s covered retry (`ElementInteractor.coveredBy` → `WaitRecord`) and `getPageElements`/`MatchInspector`'s `coveredBy` are unchanged. The `[auto-wait]` advice there is already `Waits.clickable`, and the `[feedback]` note names the toast.
+  - **Tests:** `ClickabilityCheckerTest`; `ChromeIntegrationTest.aToastOverATargetIsNamedWithTheWaitForItToGo` (toast over an icon, a target inside an `.alert`, a modal backdrop) and the updated overlay test.
+  - Original: for example: "blocked by toast `.Toastify__toast`, likely transient". Then the agent knows to use `waitForInvisible` on it. Share the selector list with the toast reporting above.
 - [ ] **Explain `waitForClickable` timeouts.** *(Run 1)*
   On timeout, report the element's state on the last try: hidden, disabled, or covered (and by which element).
   - **Review, partly done.** `WaitHelper.waitForClickable` already appends "(last covered by …)" to the timeout message. What's missing is the case where `elementToBeClickable` returned null first: not found, hidden or disabled. In that case the condition records nothing. Record the last reason in each branch. With duplicate matches, add the count from the duplicate-match helper.

@@ -1,12 +1,11 @@
 // Records the feedback messages a page shows - toasts, alerts, status and live regions - so a step's result
 // can say what appeared while it ran, or after it returned. A reporting script, not a wait: it never delays
 // anything and is not part of the generated Waits helper. FeedbackObserver runs it inside a function, after
-// var FEEDBACK_SELECTOR and ClickabilityChecker.STATE_FN (for shortDescription), so nothing leaks into the page.
+// var FEEDBACK_SELECTOR, ClickabilityChecker.STATE_FN (for shortDescription) and FeedbackObserver.CSS_FN (for
+// locatorCss), so nothing leaks into the page.
 if (window.__seleniumMcpFeedback) return;
 
 var MAX_ENTRIES = 20, TEXT_MAX = 120, LINE_MAX = 80;
-var STABLE_CLASSES = ['Toastify__toast', 'snackbar', 'toast'];
-var LATER_CLASSES = ['alert', 'notification'];
 var pending = [];
 var lastText = new WeakMap();
 var dropped = 0;
@@ -33,22 +32,6 @@ function firstLine(raw) {
         if (line) return line;
     }
     return '';
-}
-
-// The selector part that made it a feedback message, so the test can find the next one like it.
-function locatorCss(el) {
-    if (el.id && !/\d{4,}|^[\d:]|:/.test(el.id)) return '#' + CSS.escape(el.id);
-    for (var i = 0; i < STABLE_CLASSES.length; i++) {
-        if (el.classList.contains(STABLE_CLASSES[i])) return '.' + STABLE_CLASSES[i];
-    }
-    var role = el.getAttribute('role');
-    if (role === 'alert' || role === 'status') return "[role='" + role + "']";
-    for (var i = 0; i < LATER_CLASSES.length; i++) {
-        if (el.classList.contains(LATER_CLASSES[i])) return '.' + LATER_CLASSES[i];
-    }
-    var live = el.getAttribute('aria-live');
-    if (live) return "[aria-live='" + live + "']";
-    return el.tagName.toLowerCase();
 }
 
 function consider(el) {
