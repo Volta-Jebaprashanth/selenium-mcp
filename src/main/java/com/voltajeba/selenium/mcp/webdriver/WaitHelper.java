@@ -10,6 +10,7 @@ import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * Explicit waits against a single {@link WebDriver} instance, built fresh per call
@@ -41,26 +42,65 @@ public class WaitHelper {
      * button under a loading overlay already passes.
      */
     public void waitForClickable(By locator, int timeoutSeconds) {
-        wait(timeoutSeconds).ignoring(StaleElementReferenceException.class).until(new ExpectedCondition<WebElement>() {
-            private String lastCoveredBy;
+        wait(timeoutSeconds).until(new ClickableCondition(locator, clickabilityChecker));
+    }
 
-            @Override
-            public WebElement apply(WebDriver d) {
-                WebElement element = ExpectedConditions.elementToBeClickable(locator).apply(d);
-                if (element == null) {
+    /**
+     * Selenium's {@code elementToBeClickable} (first match displayed and enabled) followed by the covered check,
+     * remembering why the last try failed so a timeout says what the element was doing: not found, not displayed,
+     * disabled, or covered (and by what). {@link WebDriverWait} puts {@link #toString()} in its timeout message.
+     */
+    static final class ClickableCondition implements ExpectedCondition<WebElement> {
+
+        private final By locator;
+        private final ClickabilityChecker clickabilityChecker;
+        private String lastReason;
+
+        ClickableCondition(By locator, ClickabilityChecker clickabilityChecker) {
+            this.locator = locator;
+            this.clickabilityChecker = clickabilityChecker;
+        }
+
+        @Override
+        public WebElement apply(WebDriver d) {
+            try {
+                List<WebElement> found = d.findElements(locator);
+                if (found.isEmpty()) {
+                    lastReason = "no element matched";
+                    return null;
+                }
+                WebElement element = found.get(0);
+                if (!element.isDisplayed()) {
+                    lastReason = "found but not displayed";
+                    return null;
+                }
+                if (!element.isEnabled()) {
+                    lastReason = "displayed but disabled";
                     return null;
                 }
                 ClickabilityChecker.Clickability state = clickabilityChecker.check(element);
-                lastCoveredBy = state.coveredDescription();
+                lastReason = reason(state);
                 return state.clickable() ? element : null;
+            } catch (StaleElementReferenceException e) {
+                lastReason = "the element was replaced in the DOM (stale) during the check";
+                return null;
             }
+        }
 
-            @Override
-            public String toString() {
-                return "element located by " + locator + " to be visible, enabled and not covered by another element"
-                        + (lastCoveredBy == null ? "" : " (last covered by " + lastCoveredBy + ")");
-            }
-        });
+        /** Selenium passed the element as displayed and enabled; these are what the page script adds. */
+        private static String reason(ClickabilityChecker.Clickability state) {
+            if (state.clickable()) return null;
+            if (!state.visible()) return "displayed to Selenium, but zero-size, visibility:hidden or opacity:0";
+            if (!state.enabled()) return "enabled to Selenium, but aria-disabled=\"true\" or inside an [inert] element";
+            String covered = state.coveredDescription();
+            return covered == null ? null : "covered by " + covered;
+        }
+
+        @Override
+        public String toString() {
+            return "element located by " + locator + " to be visible, enabled and not covered by another element"
+                    + (lastReason == null ? "" : " (last check: " + lastReason + ")");
+        }
     }
 
     public void waitForClickable(String locatorType, String locatorValue, int timeoutSeconds) {

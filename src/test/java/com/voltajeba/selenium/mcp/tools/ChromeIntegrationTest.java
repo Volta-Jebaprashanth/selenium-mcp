@@ -773,7 +773,7 @@ class ChromeIntegrationTest {
         assertEquals("false: covered by div#overlay.loading.backdrop (a loading indicator, likely transient: wait until "
                 + "invisibilityOfElementLocated(By.cssSelector(\"#overlay\")) first)", tools.checkClickable(under).describe());
         String waited = new WaitTools(sessions).waitForClickable("id", "under", 1, null, null);
-        assertTrue(waited.contains("(last covered by div#overlay.loading.backdrop (a loading indicator, likely transient"),
+        assertTrue(waited.contains("(last check: covered by div#overlay.loading.backdrop (a loading indicator, likely transient"),
                 waited);
         JsonNode match = new ObjectMapper().readTree(tools.getPageElements(under, false, false, false, 20, 5))
                 .get("matches").get(0);
@@ -794,6 +794,21 @@ class ChromeIntegrationTest {
     }
 
     @Test
+    void aClickableTimeoutSaysWhyTheLastCheckFailed() {
+        tools.navigateTo(baseUrl + "/controls");
+        WaitTools waits = new WaitTools(sessions);
+
+        String disabled = waits.waitForClickable("id", "save", 1, null, null);
+        assertTrue(disabled.contains("(last check: displayed but disabled)"), disabled);
+        String missing = waits.waitForClickable("id", "nothing-here", 1, null, null);
+        assertTrue(missing.contains("(last check: no element matched)"), missing);
+
+        tools.executeScript("document.getElementById('go').style.display = 'none'");
+        String hidden = waits.waitForClickable("id", "go", 1, null, null);
+        assertTrue(hidden.contains("(last check: found but not displayed)"), hidden);
+    }
+
+    @Test
     void aToastOverATargetIsNamedWithTheWaitForItToGo() {
         tools.navigateTo(baseUrl + "/toast");
         ElementQueryTools query = new ElementQueryTools(sessions);
@@ -803,7 +818,7 @@ class ChromeIntegrationTest {
         assertTrue(query.isClickable("id", "save-button", null, null).startsWith(toast),
                 query.isClickable("id", "save-button", null, null));
         String waited = new WaitTools(sessions).waitForClickable("id", "save-button", 1, null, null);
-        assertTrue(waited.contains("(last covered by div.Toastify__toast-body (inside toast div.Toastify__toast"), waited);
+        assertTrue(waited.contains("(last check: covered by div.Toastify__toast-body (inside toast div.Toastify__toast"), waited);
 
         // a target inside an .alert isn't covered by it; a modal backdrop isn't named as transient
         assertEquals("true", tools.checkClickable(By.id("inAlert")).describe());
