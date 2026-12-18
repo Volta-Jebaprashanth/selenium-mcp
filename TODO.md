@@ -343,8 +343,13 @@ These come first because they undermine selenium-mcp's main advantage, wait advi
   - **Tests:** `WaitHelperTest` (each reason, last check wins, success clears it); `ChromeIntegrationTest.aClickableTimeoutSaysWhyTheLastCheckFailed` (disabled, missing, hidden) and the updated overlay and toast tests.
   - Original: on timeout, report the element's state on the last try: hidden, disabled, or covered (and by which element).
   - **Review, partly done.** `WaitHelper.waitForClickable` already appends "(last covered by …)" to the timeout message. What's missing is the case where `elementToBeClickable` returned null first: not found, hidden or disabled. In that case the condition records nothing. Record the last reason in each branch. With duplicate matches, add the count from the duplicate-match helper.
-- [ ] **Write `getWaitCodeSnippets`' helper class to a file.** *(Run 2)*
-  It was Run 2's largest output (≈13.5 k chars, 18% of the total), and it's copied verbatim.
+- [x] **Write `getWaitCodeSnippets`' helper class to a file.** *(Run 2)* **Done:** `PageSnapshotFiles.Kind.WAITS_HELPER` is a fixed-name kind (`Waits.java`, overwritten by each save) written by `saveCode`. `getWaitCodeSnippets` keeps the source line, usage rules and setup inline and returns the file's path, size, and a note to read it before merging it with the project's own wait utilities (rule 5). `WaitTools` now takes `PageSnapshotFiles`.
+  - **Deviations:**
+    - The file's first line is `// Add your test project's package line here.`, so it says where the package goes and still compiles as-is.
+    - If the folder can't be written, the helper comes inline, as `deliverIfLarge` does: too long beats no answer. The failure is logged, not reported.
+    - With two sessions, the file holds the strategy of whichever session called last. The note says so.
+  - **Tests:** `WaitToolsTest` (file vs inline, overwrite, the saved file compiles, unwritable folder) and `PageSnapshotFilesTest.codeGoesToAFileNamedAfterItsClassThatEachSaveOverwrites`.
+  - **Original:** it was Run 2's largest output (≈13.5 k chars, 18% of the total), and it's copied verbatim.
   - Save `Waits.java` under `.selenium-mcp/` via a new `PageSnapshotFiles.Kind`.
   - Return the path, the setup lines and the usage rules inline, with a note to read the file before merging it with the project's own utilities.
   - Keep it inline when `--selenium.mcp.page-output=inline`.

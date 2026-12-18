@@ -239,7 +239,7 @@ This server is for generating Selenium tests, so by default a session behaves li
 4. **Before writing the test**, `getWaitReport` lists the steps that need a wait and which one. `closeBrowser` prints the report too, since closing discards it. `getWaitCodeSnippets` returns:
    - usage rules: conditions not sleeps, waits only where the report says, no mixing of implicit and explicit waits, reusing the project's own wait utilities;
    - the setup lines for right after creating the driver;
-   - a `Waits` helper class (`clickable`, `networkIdle`, `animationsIdle`, `afterAction`), for Java 11+ and Selenium 4.
+   - a `Waits` helper class (`clickable`, `networkIdle`, `animationsIdle`, `afterAction`), for Java 11+ and Selenium 4. It is saved as `Waits.java` in the output folder (`.selenium-mcp/` by default, see [Whole-page results go to a file](#whole-page-results-go-to-a-file)) and the result gives its path, since at about 13,000 characters it would otherwise be the largest thing in the chat. The file starts with a comment where the package line goes, and each call rewrites it for the active session's strategy. With `--selenium.mcp.page-output=inline`, or if the folder can't be written, the class comes in the result instead.
 
 The helper runs the same page scripts the server runs: the fetch/XHR and animation tracker, and the covered-element check. A step that settled in the session therefore settles in the test by the same rule. On Chrome/Edge the tracker is registered to run from the start of every page load. On other browsers it is installed once a page has loaded, so requests made during the load aren't seen, and the results say so.
 
@@ -318,7 +318,7 @@ main:
 
 - Files go to `.selenium-mcp/` in the server's working directory (usually the project the MCP client opened), which gets a `.gitignore` ignoring everything in it. If that folder can't be created, they go to `selenium-mcp/` in the temp directory. Choose the folder with `--selenium.mcp.output-dir=<path>`.
 - JSON is pretty-printed and HTML gets one tag per line, so a search hit is one element rather than the whole page.
-- Files are snapshots and aren't deleted by the server; delete the folder whenever you like.
+- Files are snapshots and aren't deleted by the server; delete the folder whenever you like. The one exception to the timestamped names is `getWaitCodeSnippets`' `Waits.java`: a Java file has to be named after its class, so each call overwrites it.
 - For a client that can't read files on the machine running the server, `--selenium.mcp.page-output=inline` returns results in the tool result as before.
 
 ### Element queries (`ElementQueryTools`) — read-only
@@ -350,7 +350,7 @@ main:
 | `waitForNumberOfWindowsToBe` | Waits until the number of open windows/tabs equals an expected count. |
 | `setAutoWait` / `getAutoWait` | Sets or shows the session's wait strategy: implicit wait, network idle and animation idle after each action, timeouts, ignored URLs. Answers with the matching Java setup lines. See [Wait strategy for generated tests](#wait-strategy-for-generated-tests). |
 | `getWaitReport` | The steps whose generated code needs a wait, and which one. |
-| `getWaitCodeSnippets` | Usage rules, setup lines and a `Waits` helper class for generated tests that runs the same page checks as the session. |
+| `getWaitCodeSnippets` | Usage rules, setup lines and a `Waits` helper class for generated tests that runs the same page checks as the session. The class is saved to `.selenium-mcp/Waits.java`, and the result gives the path. |
 
 For waiting on in-flight network requests to settle (e.g. after a click that triggers XHR/fetch calls), see `waitForNetworkIdle` under [Network Tools](#network-capture-mocking--console-logs-networktools--chromeedge-only) below. It is more exact than the wait strategy's network wait, because it sees every request through Chrome DevTools, but a generated test can't make the same check. The wait strategy uses an in-page tracker that the test can run as well.
 

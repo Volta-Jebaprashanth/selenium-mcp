@@ -52,6 +52,17 @@ class PageSnapshotFilesTest {
     }
 
     @Test
+    void codeGoesToAFileNamedAfterItsClassThatEachSaveOverwrites() throws Exception {
+        PageSnapshotFiles files = new PageSnapshotFiles("file", temp.toString());
+
+        files.saveCode(PageSnapshotFiles.Kind.WAITS_HELPER, "class Old {}");
+        String result = files.saveCode(PageSnapshotFiles.Kind.WAITS_HELPER, "public final class Waits {}");
+
+        assertEquals("Waits helper class saved to " + temp.resolve("Waits.java") + " (27 characters, 1 lines).", result);
+        assertEquals("public final class Waits {}", Files.readString(temp.resolve("Waits.java")));
+    }
+
+    @Test
     void smallFilteredResultsAreReturnedAsIs() {
         PageSnapshotFiles files = new PageSnapshotFiles("file", temp.toString(), 100);
         String small = "{\"totalMatches\":1,\"returnedMatches\":1,\"truncated\":false,\"matches\":[]}";

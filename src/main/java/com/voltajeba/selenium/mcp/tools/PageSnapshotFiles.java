@@ -33,6 +33,9 @@ import java.util.Locale;
  * <p>
  * {@code getPageElements} is usually small, since the agent has already narrowed it with a locator;
  * it goes to a file only above {@code --selenium.mcp.inline-limit} characters ({@link #deliverIfLarge}).
+ * <p>
+ * {@code getWaitCodeSnippets}' helper class goes there too ({@link #saveCode}), as {@code Waits.java}: it is
+ * the largest result a session gets and is copied rather than read, so the agent copies the file instead.
  */
 @Component
 public class PageSnapshotFiles {
@@ -50,16 +53,24 @@ public class PageSnapshotFiles {
         PAGE_SCRIPTS("page-scripts", "json", "Page scripts"),
         PAGE_STYLES("page-styles", "json", "Page styles"),
         MATCHING_ELEMENTS("matching-elements", "json", "Matching elements"),
-        PAGE_OUTLINE("page-outline", "txt", "Page outline");
+        PAGE_OUTLINE("page-outline", "txt", "Page outline"),
+        /** Java source, which must be named after its public class: one fixed file that each save overwrites. */
+        WAITS_HELPER("Waits", "java", "Waits helper class", true);
 
         final String prefix;
         final String extension;
         final String label;
+        final boolean fixedName;
 
         Kind(String prefix, String extension, String label) {
+            this(prefix, extension, label, false);
+        }
+
+        Kind(String prefix, String extension, String label, boolean fixedName) {
             this.prefix = prefix;
             this.extension = extension;
             this.label = label;
+            this.fixedName = fixedName;
         }
     }
 
@@ -152,6 +163,16 @@ public class PageSnapshotFiles {
         }
     }
 
+    /**
+     * Writes generated source code (not a page snapshot) to its file and describes it, e.g.
+     * {@code Waits helper class saved to /p/.selenium-mcp/Waits.java (9,876 characters, 210 lines).}
+     *
+     * @throws IOException if no output directory can be written to
+     */
+    String saveCode(Kind kind, String content) throws IOException {
+        return kind.label + " saved to " + write(kind, content, null);
+    }
+
     /** The file's path, size and page, e.g. {@code /p/.selenium-mcp/x.json (1,234 characters, 56 lines) for ...}. */
     private String write(Kind kind, String content, String page) throws IOException {
         String formatted = format(kind, content);
@@ -214,6 +235,9 @@ public class PageSnapshotFiles {
 
     private synchronized Path newFile(Kind kind) throws IOException {
         Path directory = directory();
+        if (kind.fixedName) {
+            return directory.resolve(kind.prefix + "." + kind.extension);
+        }
         String base = kind.prefix + "-" + LocalDateTime.now().format(STAMP);
         for (int n = 1; ; n++) {
             Path file = directory.resolve(base + (n == 1 ? "" : "-" + n) + "." + kind.extension);

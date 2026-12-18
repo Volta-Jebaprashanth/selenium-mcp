@@ -1,11 +1,15 @@
 package com.voltajeba.selenium.mcp.tools;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import com.voltajeba.selenium.mcp.webdriver.AutoWaitSettings;
 import com.voltajeba.selenium.mcp.webdriver.Tools;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -30,10 +34,20 @@ public class WaitTools {
             ElementMatch.LOCATOR_TYPE_DESC;
     private static final int DEFAULT_TIMEOUT_SECONDS = 10;
 
-    private final BrowserSessions sessions;
+    private static final Logger log = LoggerFactory.getLogger(WaitTools.class);
 
-    public WaitTools(BrowserSessions sessions) {
+    private final BrowserSessions sessions;
+    private final PageSnapshotFiles snapshots;
+
+    @Autowired
+    public WaitTools(BrowserSessions sessions, PageSnapshotFiles snapshots) {
         this.sessions = sessions;
+        this.snapshots = snapshots;
+    }
+
+    /** With the default output settings: the Waits helper goes to {@code .selenium-mcp} in the working directory. */
+    public WaitTools(BrowserSessions sessions) {
+        this(sessions, new PageSnapshotFiles("file", ""));
     }
 
     @McpTool(description = "Wait until an element is visible on the page, up to the given timeout.")
@@ -353,7 +367,7 @@ public class WaitTools {
     @McpTool(description = "Get the Java for waiting in generated Selenium tests the way this session waits: how to "
             + "use the waits without making tests flaky, the setup lines for right after creating the driver, and a "
             + "Waits helper class (clickable, networkIdle, animationsIdle, afterAction) that runs the same page "
-            + "checks this server runs. Java 8+, Selenium 4.")
+            + "checks this server runs, saved as Waits.java. Java 8+, Selenium 4.")
     public String getWaitCodeSnippets() {
         synchronized (sessions) {
             Tools tools = sessions.active();
@@ -361,11 +375,28 @@ public class WaitTools {
             String source = tools.isBrowserOpen()
                     ? "This session's wait strategy: " + AutoWaitMessages.describe(settings) + "."
                     : "No browser is open, so this uses the default strategy (plain Selenium) and default idle times.";
-            return source + "\n\n" + USAGE_RULES
-                    + "\n\nSetup, right after creating the driver:\n```java\n" + tools.generateWaitSetup(settings) + "```"
-                    + "\n\nHelper class (add your package line):\n```java\n" + tools.generateWaitsHelper(settings) + "```";
+            String head = source + "\n\n" + USAGE_RULES
+                    + "\n\nSetup, right after creating the driver:\n```java\n" + tools.generateWaitSetup(settings) + "```";
+            String helper = tools.generateWaitsHelper(settings);
+            if (!snapshots.inline()) {
+                try {
+                    return head + "\n\n" + snapshots.saveCode(PageSnapshotFiles.Kind.WAITS_HELPER, HELPER_HEADER + helper)
+                            + HELPER_FILE_NOTE;
+                } catch (IOException | RuntimeException e) {
+                    // Too long beats no answer: the agent still gets the helper, in the result.
+                    log.warn("Could not save the Waits helper to a file; returning it directly", e);
+                }
+            }
+            return head + "\n\nHelper class (add your package line):\n```java\n" + helper + "```";
         }
     }
+
+    /** First line of the saved helper, which has no package line of its own. */
+    static final String HELPER_HEADER = "// Add your test project's package line here.\n";
+
+    private static final String HELPER_FILE_NOTE = " Read it before adding it to the test project: put it in the "
+            + "package your tests use, keep the file name Waits.java, and if the project already has wait utilities "
+            + "add only what they lack (rule 5). Each call rewrites the file for the active session's strategy.";
 
     private static final String USAGE_RULES = """
             Using these waits without making tests flaky:
