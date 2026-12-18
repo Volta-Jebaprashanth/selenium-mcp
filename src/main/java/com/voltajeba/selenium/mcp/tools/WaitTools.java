@@ -355,7 +355,10 @@ public class WaitTools {
                 String report = AutoWaitMessages.report(tools);
                 if (Boolean.TRUE.equals(clear)) {
                     tools.clearWaitRecords();
+                    sessions.rememberWaitReport(tools, null);
                     report += "\nRecorded steps cleared.";
+                } else {
+                    sessions.rememberWaitReport(tools, report);
                 }
                 return sessions.label() + report;
             } catch (Exception e) {

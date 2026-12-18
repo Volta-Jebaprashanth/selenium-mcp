@@ -286,7 +286,7 @@ public class BrowserTools {
                 return "No session named '" + name + "'. " + openSessionNames();
             }
             Tools tools = sessions.all().get(name);
-            String report = pendingReport(tools);
+            String report = pendingReport(tools, sessions.lastWaitReport(tools));
             String message = tools.isAttached()
                     ? "Disconnected from " + tools.getBrowserName() + " at " + tools.getDebuggerAddress()
                             + "; the browser is still running."
@@ -561,12 +561,21 @@ public class BrowserTools {
     }
 
     /**
-     * @return the session's wait report, if it has steps that need a wait, since closing loses it
+     * @param alreadyReported the report {@code getWaitReport} last returned for this session, or {@code null}
+     * @return the session's wait report, if it has steps that need a wait, since closing loses it; only a
+     * pointer to it when {@code getWaitReport} already returned the same report
      */
-    private static String pendingReport(Tools tools) {
+    static String pendingReport(Tools tools, String alreadyReported) {
         try {
-            if (tools.getWaitRecords().stream().anyMatch(WaitRecord::needsWait)) {
-                return "\nThe session's wait report, which closing discards:\n" + AutoWaitMessages.report(tools);
+            List<WaitRecord> records = tools.getWaitRecords();
+            long needing = records.stream().filter(WaitRecord::needsWait).count();
+            if (needing > 0) {
+                String report = AutoWaitMessages.report(tools);
+                if (report.equals(alreadyReported)) {
+                    return "\nThe session's wait report is unchanged since getWaitReport returned it (" + needing
+                            + " of " + records.size() + " recorded step(s) need a wait); closing discards it.";
+                }
+                return "\nThe session's wait report, which closing discards:\n" + report;
             }
         } catch (Exception ignored) {
             // the browser may already be gone; there is nothing left to report

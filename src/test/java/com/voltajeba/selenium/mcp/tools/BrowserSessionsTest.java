@@ -210,6 +210,26 @@ class BrowserSessionsTest {
         assertTrue(opened.endsWith(AutoWaitMessages.SNIPPETS_POINTER), opened);
     }
 
+    @Test
+    void aRememberedWaitReportIsForgottenWithItsSession() {
+        open(null, null);
+        open(null, "admin");
+        var admin = sessions.active();
+        var first = sessions.all().get(BrowserSessions.DEFAULT_SESSION);
+        sessions.rememberWaitReport(admin, "admin report");
+        sessions.rememberWaitReport(first, "default report");
+
+        browserTools.closeBrowser("admin", null);
+
+        assertNull(sessions.lastWaitReport(admin));
+        assertEquals("default report", sessions.lastWaitReport(first));
+        sessions.rememberWaitReport(first, null);
+        assertNull(sessions.lastWaitReport(first));
+        sessions.rememberWaitReport(first, "again");
+        sessions.closeAll();
+        assertNull(sessions.lastWaitReport(first));
+    }
+
     /**
      * @return the open result without the wait strategy lines, which {@link #openingABrowserStatesItsWaitStrategy} covers
      */

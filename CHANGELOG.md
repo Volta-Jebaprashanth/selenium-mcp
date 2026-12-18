@@ -45,6 +45,7 @@ once it reaches a 1.0.0 release.
 
 ### Changed
 
+- `closeBrowser` no longer repeats a wait report that `getWaitReport` returned for the session and that hasn't changed since. It says "The session's wait report is unchanged since getWaitReport returned it (N of M recorded step(s) need a wait)". A step, a different wait strategy, or `getWaitReport` with `clear` since then still brings the full report.
 - The npm package is now `@voltajeba/selenium-mcp`, with platform packages `@voltajeba/selenium-mcp-<platform>-<arch>`. `@xpathy/selenium-mcp` is still released with every version as an alias that installs and runs it, so existing configs keep working.
 - The docs site moved from `selenium-mcp.xpathy.uk` to [selenium-mcp.voltajeba.com](https://selenium-mcp.voltajeba.com/), and every link and package `homepage` points there.
 - Java packages moved from `uk.xpathy.selenium.mcp` to `com.voltajeba.selenium.mcp`, and the Maven `groupId` from `uk.xpathy.selenium.mcp` to `com.voltajeba.selenium.mcp`. Code that uses `webdriver/Tools` or `http/ApiClient` as a library needs its imports updated.

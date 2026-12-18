@@ -35,6 +35,7 @@ import java.util.concurrent.Executors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -303,6 +304,38 @@ class ChromeAutoWaitIntegrationTest {
         assertTrue(report.contains("2. click By.id: load - set off 1 request(s)"), report);
         assertTrue(report.contains("3. click By.id: fade - set off"), report);
         assertTrue(tools.getWaitRecords().isEmpty());
+    }
+
+    @Test
+    void closingPointsToAnUnchangedReportInsteadOfRepeatingIt() {
+        Tools closing = sessions.open("closing",
+                t -> t.openBrowser("chrome", new BrowserOptions(true, false, "800x600", null)));
+        WaitTools waits = new WaitTools(sessions);
+        try {
+            closing.setAutoWait(settings(0, 300, 200, List.of()));
+            closing.navigateTo(baseUrl + "/");
+            closing.click(By.id("load"));
+            String report = waits.getWaitReport(false);
+            assertTrue(report.contains("click By.id: load - set off 1 request(s)"), report);
+
+            String unchanged = BrowserTools.pendingReport(closing, sessions.lastWaitReport(closing));
+            assertTrue(unchanged.contains("unchanged since getWaitReport returned it (1 of 2 recorded step(s)"),
+                    unchanged);
+            assertFalse(unchanged.contains("click By.id: load"), unchanged);
+
+            closing.click(By.id("fade"));
+            String changed = BrowserTools.pendingReport(closing, sessions.lastWaitReport(closing));
+            assertTrue(changed.contains("which closing discards:\n"), changed);
+            assertTrue(changed.contains("click By.id: fade - set off"), changed);
+
+            waits.getWaitReport(false);
+            String closed = new BrowserTools(sessions).closeBrowser("closing", null);
+            assertTrue(closed.startsWith("Browser closed.\nThe session's wait report is unchanged since getWaitReport"),
+                    closed);
+            assertNull(sessions.lastWaitReport(closing));
+        } finally {
+            if (sessions.has("closing")) sessions.close("closing");
+        }
     }
 
     @Test

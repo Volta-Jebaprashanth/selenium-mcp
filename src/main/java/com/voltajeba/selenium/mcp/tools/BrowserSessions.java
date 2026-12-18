@@ -9,6 +9,7 @@ import com.voltajeba.selenium.mcp.webdriver.Tools;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ public class BrowserSessions {
     private final int maxSessions;
     private final Map<String, Tools> sessions = new LinkedHashMap<>();
     private final Tools noSession;
+    private final Map<Tools, String> lastWaitReports = new IdentityHashMap<>();
     private String activeName;
 
     @Autowired
@@ -168,6 +170,7 @@ public class BrowserSessions {
         for (String name : names) {
             closeQuietly(sessions.remove(name));
         }
+        lastWaitReports.clear();
         activeName = null;
         return names;
     }
@@ -194,8 +197,28 @@ public class BrowserSessions {
         return sessions.size() > 1 && activeName != null ? "[" + activeName + "] " : "";
     }
 
+    /**
+     * Remembers the wait report {@code getWaitReport} last returned for {@code tools}, so {@code closeBrowser}
+     * can say it is unchanged rather than repeat it. {@code null} forgets it.
+     */
+    public synchronized void rememberWaitReport(Tools tools, String report) {
+        if (report == null) {
+            lastWaitReports.remove(tools);
+        } else {
+            lastWaitReports.put(tools, report);
+        }
+    }
+
+    /**
+     * @return the wait report {@code getWaitReport} last returned for {@code tools}, or {@code null}
+     */
+    public synchronized String lastWaitReport(Tools tools) {
+        return lastWaitReports.get(tools);
+    }
+
     private Tools remove(String name) {
         Tools tools = sessions.remove(name);
+        lastWaitReports.remove(tools);
         if (tools != null && name.equals(activeName)) {
             activeName = sessions.isEmpty() ? null : new ArrayList<>(sessions.keySet()).getLast();
         }
