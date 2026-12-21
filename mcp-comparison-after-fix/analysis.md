@@ -1,12 +1,12 @@
 # selenium-mcp (after the fixes) vs playwright-mcp: comparison and backlog
 
-**Sources**
+## Sources
 
 - **S#n**: `mcp-comparison-after-fix/handover-selenium-mcp.md`, run on 21 Dec 2026.
 - **P#n**: `mcp-comparison/handover-playwright-mcp.md`, run on 16 Dec 2026. Playwright was not re-run.
 - **S1#n**: `mcp-comparison/handover-selenium-mcp.md`, the selenium-mcp run before the fixes, 16 Dec.
 
-**What I checked beyond the handovers**
+## What I checked beyond the handovers
 
 - **Server build.** `.mcp.json` points at the jar for commit `7f1c4a8`. The only changes since then are a Spring Boot version bump and one removed import, so the current source is what ran.
 - **Network log of the run** (`.selenium-mcp/network/20261221-100007-359_default.001.jsonl`), cited as **NET**.
@@ -29,7 +29,7 @@
 Like-for-like numbers use steps 1-7. Step 8 (wait report, snippets, close) has no Playwright equivalent.
 
 | Metric | selenium-mcp | playwright-mcp | Winner and gap |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **Outcome** | PASS, batch C104312 | PASS, batch C102315 | **Tie** |
 | **Wall-clock, steps 1-7** | 169 s | 196 s | **selenium**, -27 s (-14%). Weak signal, see section 5 |
 | Wall-clock, as reported | 300 s, includes writing the test and handover | 202 s, excludes them | Not comparable |
@@ -51,7 +51,7 @@ Like-for-like numbers use steps 1-7. Step 8 (wait report, snippets, close) has n
 ### Did the fixes help? (selenium-mcp before and after)
 
 | Metric | Before (S1) | After (S) | Change |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Tool calls, steps 1-7 | 49 | 43 | -6 |
 | Time, steps 1-7 | 168 s | 169 s | none |
 | Output characters, steps 1-7 (sum of the log) | ~54,600 | ~60,700 | **+11%, worse** |
@@ -59,7 +59,7 @@ Like-for-like numbers use steps 1-7. Step 8 (wait report, snippets, close) has n
 | Screenshots | 4 | 8 | **+4, worse** |
 
 | Shipped fix | Seen working? |
-|---|---|
+| --- | --- |
 | Don't prescribe a network wait after a timeout | **Yes.** S#6 warned against `networkIdle`, and the test follows it |
 | Name the in-flight requests | **Partly shown.** S#6 reported 6 in flight, and NET shows exactly 6 application calls following a 6.4 s login request. The handover doesn't quote the names |
 | Report URL changes | **Yes.** S#13, now a `urlContains` wait in the test |
@@ -75,7 +75,7 @@ Like-for-like numbers use steps 1-7. Step 8 (wait report, snippets, close) has n
 ## 2. Where Playwright MCP did better, and why
 
 | # | What | Evidence | Useful for Selenium test authoring | Only helps the browser task |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 1 | **Captured the save toast with its role and text** | P#29 found `alert "Saved Successfully"`, and its test asserts it. S#31 didn't mention the toast, and it was gone by S#33 | **Yes.** It confirms the save and exposes a covering element the test must wait for | - |
 | 2 | **Cheap first look at a page** | `find` cost ~500 characters per menu item (P#5, P#7, P#9). S#9, S#15 and S#20 cost ~31,900 together, 48% of the run's output | **Yes, indirectly.** Less noise makes the right locator easier to pick. selenium-mcp already has the tool, but the agent couldn't see it | Part of the gain is only speed |
 | 3 | **Suggested or accepted `input#batchNumber`-style locators early** | P#33's error listed the matches and P#34 fixed it in one retry. S#36 suggested a class matching 9 elements | **Yes.** `tag#id` is short and stable, and the saved S#14 dump confirms one `input` among 101 elements with that id | The hard failure itself is Playwright's strict mode, which Selenium lacks. Don't copy it |
@@ -108,7 +108,7 @@ Ranked by impact against effort. XS is under an hour of developer work, S is up 
 Paths are shortened: `tools/` and `webdriver/` are under `src/main/java/com/voltajeba/selenium/mcp/`, page scripts are under `src/main/resources/com/voltajeba/selenium/mcp/webdriver/`, and tests are under `src/test/java/com/voltajeba/selenium/mcp/`.
 
 | Rank | Item | Impact | Effort | Toolset effect |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | 1 | Toast observer misses toasts nested in an animated wrapper | High | XS | None |
 | 2 | Stop reporting loading spinners as feedback to assert | High | S | None |
 | 3 | Make `getPageOutline` discoverable | High | XS-S | Move to `core`, +558 characters |

@@ -1,6 +1,7 @@
 # Handover: playwright-mcp
 
 ## 0. Run info
+
 - **MCP + version:** playwright-mcp (`mcp__playwright__*`). The server reported no version in any tool output, and I made no call to find it.
 - **Model:** Claude Opus 5.5 (`claude-opus-5-5`), in Claude Code (VS Code extension)
 - **Date:** 2026-12-16
@@ -10,8 +11,9 @@
 - **/context and /cost:** USER TO FILL
 
 ## 1. Step summary table
+
 | Step | Result (pass/fail) | Seconds | Browser tool calls | Failed calls | Inspection calls before first action | Notes |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | 1 Open app | pass | 45 | 2 (#1–2) | 0 | 0 | `navigate` saved the snapshot to a .yml file rather than returning it, so a second `snapshot` call was needed to see the login form |
 | 2 Log in | pass | 11 | 2 (#3–4) | 0 | 0 | `fill_form` + `click` by ref. The URL changed to `#/app/home`, but the result gave no other sign that login succeeded |
 | 3 Menu navigation | pass | 14 | 6 (#5–10) | 0 | 1 | `find` → `click` for each of the 3 levels. `find` was cheap and precise |
@@ -24,6 +26,7 @@
 Seconds are measured between `date` calls, so they include my reasoning time.
 
 ## 2. Totals
+
 - **Total browser tool calls:** 37. **Failed calls:** 3 (#12, #23, #33). **Retries:** 3 (#13 replaced #12, #24 retried #23, #34 retried #33). Two calls didn't get what I wanted but didn't error: #11 (no match) and #31 (left it unclear whether the dialog was still open).
 - **Calls by tool name:** click 13, find 8, snapshot 6, evaluate 5, type 3, navigate 1, fill_form 1. Never used: wait_for, select_option, press_key, screenshot, hover, close.
 - **Inspection/read vs action:** 19 inspection (snapshot 6 + find 8 + evaluate 5) vs 18 action (click 13, type 3, fill_form 1, navigate 1)
@@ -37,11 +40,12 @@ Seconds are measured between `date` calls, so they include my reasoning time.
 - **Tools exposed at start:** 0 loaded. All 25 `mcp__playwright__*` tools were deferred. **Discovery overhead:** 1 `ToolSearch` call (13 schemas, ~9k chars), not counted in the browser calls. Actions don't return snapshots inline (they go to a file), so every action was followed by a `find` or a targeted `snapshot`. That pattern accounts for about 8 extra calls.
 
 ## 3. Full tool-call log
+
 | # | Step | Tool | Args (short) | Output chars | OK? | Note |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | 1 | 1 | browser_navigate | app URL | ~520 | ✅ | Snapshot only as a file link (`.playwright-mcp/page-*.yml`) |
 | 2 | 1 | browser_snapshot | full page | ~480 | ✅ | Login form: textbox "UserID" e15, "Password" e18, button "Login" e21 |
-| 3 | 2 | browser_fill_form | e15=<test-user>, e18=****** | ~200 | ✅ | Echoed `getByRole('textbox',{name:'Password'}).fill('…')` with the **plain-text password** in the output |
+| 3 | 2 | browser_fill_form | e15=`<test-user>`, e18=****** | ~200 | ✅ | Echoed `getByRole('textbox',{name:'Password'}).fill('…')` with the **plain-text password** in the output |
 | 4 | 2 | browser_click | e21 Login | ~480 | ✅ | URL → `#/app/home` |
 | 5 | 3 | browser_find | text "Labor" | ~500 | ✅ | listitem e55 |
 | 6 | 3 | browser_click | e55 | ~470 | ✅ | Expanded submenu (no snapshot inline) |
@@ -78,8 +82,9 @@ Seconds are measured between `date` calls, so they include my reasoning time.
 | 37 | 7 | browser_evaluate | row structure | ~900 | ✅ | Real `TABLE.condensed-table > TBODY > TR > TD`; 1 row in tbody; batch number is inside a nested `button.app-po-button-status-button` |
 
 ## 4. Locators
+
 | Element | Locator used in session | Locator for the Java test | Strategy | Unique? | Stability 1-5 + why |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | UserID input | ref e15 (role textbox "UserID") | `//input[@placeholder='UserID' or @aria-label='UserID']` | xpath | assumed | 3. **Guess**: I didn't inspect the DOM, so I don't know where the accessible name comes from |
 | Password input | ref e18 | `input[type='password']` | css | assumed | 3. Guess, same reason |
 | Login button | ref e21 (role button "Login") | `//button[normalize-space()='Login']` | xpath/text | yes (only button in form) | 4 |
@@ -103,10 +108,11 @@ Seconds are measured between `date` calls, so they include my reasoning time.
 **Were locators directly usable in Selenium?** Partly. The **refs (e15, e786…) are not usable at all** outside the session. The generated Playwright code (`getByRole('menuitem', {name: 'F - FUTURE'})`, `getByRole('listitem').filter({hasText:'Labor'})`) had to be translated by hand into XPath on role/text, and I had to guess whether the name came from text, aria-label or placeholder. Every stable id (`addNew-button`, `save-button`, `batchPrefix`, `batchNo`, `batchNumber`) came from **my own `evaluate` DOM queries**, not from the snapshot. The snapshot shows no ids or classes, and it **omits the icon buttons entirely**. Effort: 4 evaluate calls (#14, #18, #32, #37), ~20k chars. The strict-mode errors (#23, #33) helped, because they revealed the duplicate ids a Selenium `By.id` would hit.
 
 ## 5. Synchronization / waits
+
 The MCP **never told me** whether it waited. Playwright clicks auto-wait for actionability, but no result said whether a wait happened or how long it took. Every step passed the first time, without `browser_wait_for`. I can't say from this session which steps needed a wait, so every wait below is defensive, from **guess** or general knowledge of the UI pattern.
 
 | Step | Needed a wait? | How I found out | Explicit wait in the Java test |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 Open | Unknown | Guess | `visibilityOfElementLocated(userId)` |
 | 2 Login | Likely (route change) | URL changed in #4's result | `urlContains("/app/home")`, then menu item visible |
 | 3 Menu | Unknown (submenu expand, maybe animated) | Guess | `elementToBeClickable` for each submenu item; `urlContains("currentbatches")` |
@@ -120,6 +126,7 @@ The MCP **never told me** whether it waited. Playwright clicks auto-wait for act
 **Wait reports / code snippets:** playwright-mcp has no wait-report or wait-snippet tool, so I used none.
 
 ## 6. Hard spots
+
 - **Plus icon (step 4), 5 calls, 1 failed.** The `<img id="addNew-button" title="Add New">` is invisible to the accessibility snapshot, `find` (#11), and a `main` target (#12, no landmark). Solved by DOM `evaluate` (#14).
 - **Save / Close icons in the modal (step 5/6).** Same issue: `img#save-button` and `img#close-button` are not in the a11y tree. Found via the broad `evaluate` (#18, 17.5k chars). The output was so large because the query was too broad.
 - **Duplicate ids (job code, batch number), 2 failed calls.** The app gives each dropdown menu-item button the same id as its input (`id="jobCode"` ×~100, `id="batchNumber"` ×100), and the search panel and dialog both have `input#jobCode`. Playwright's strict mode failed loudly (#23, #33), and both were fixed in 1 retry each with tag/class/scope qualification. A Selenium `By.id` would *silently* pick the first match, so this matters for the test.
@@ -128,6 +135,7 @@ The MCP **never told me** whether it waited. Playwright clicks auto-wait for act
 - **Confirming state after actions.** Action results don't include the snapshot (only a file path), so after each action I needed a `find`/`snapshot` to see what happened (e.g. #29 for the save toast, #31–32 for dialog closed).
 
 ## 7. Feedback quality
+
 - **Page understanding: 3/5.** `find` was quick and cheap for text items (menu, menuitems). But the snapshot missed every icon button, and form fields were unnamed, so 4 `evaluate` calls were needed.
 - **Error messages: 5/5.** The strict-mode errors (#23, #33) listed each matching element with its HTML and a suggested locator, so I fixed each in one retry.
 - **Output size / noise: 3/5.** Action results are small (~450 chars) because snapshots go to files. But the snapshots I did need were large (dialog 7.5k, page 5.8k), and the biggest output (#18, 17.5k) was my own query.
@@ -424,6 +432,7 @@ class CreateBatchTest {
 ```
 
 **Assumptions / guesses in the code:**
+
 1. **Login locators.** I never inspected the login inputs' DOM. The "UserID" name is assumed to come from `placeholder` or `aria-label`, and the password field is assumed to be `type=password`.
 2. **Menu items are `<li>` inside `<nav>`.** The snapshot showed role `listitem` under `navigation`, which I assumed are real tags.
 3. **Status/job-code menu items carry `role="menuitem"` with visible text** equal to the accessible name. Only confirmed for the batch-number dropdown buttons (via the #33 error HTML), not for these two menus.
@@ -436,6 +445,7 @@ class CreateBatchTest {
 10. No wait reports or code snippets were used; playwright-mcp offers none.
 
 ## 9. Wishlist
+
 1. **Include icon-only clickable elements in the snapshot** (#11–14, #18). `browser_snapshot` should list `<img>`/`<svg>` elements with a click handler or `cursor:pointer`, using `title` as the name (e.g. `img "Add New" [ref=…]`). That would have saved 3 calls and ~19k chars.
 2. **Show `id`/`name`/`data-*` attributes in snapshot nodes, at least as an option** (#17, #18, #32). For example, `textbox [id=batchPrefix] [ref=e418]`. All 4 `evaluate` calls existed only to get Selenium-usable ids.
 3. **Report waits.** Action results should say whether the action auto-waited and on what (e.g. "click waited 1.2 s for element to be stable/not covered", "network requests in flight after click: POST /batch"). #28 (save) and #35 (search) gave no sign that XHRs or a grid refresh happened, so every wait in §5 is a guess.

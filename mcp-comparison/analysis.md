@@ -9,7 +9,7 @@ The yardstick is the one in `AGENTS.md`: **does it help produce a reliable, main
 ## 1. Head-to-head
 
 | Metric | selenium-mcp | playwright-mcp | Winner, gap |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **Outcome** | PASS (batch C102314). Test written, not run | PASS (batch C102315). Test written, not run | **Tie** |
 | **Wall-clock, whole run** | 177 s | 202 s | **selenium**, −25 s (−12%) |
 | Wall-clock, steps 1–7 only | 168 s | 196 s | **selenium**, −28 s (−14%). Both include model thinking time (see §5) |
@@ -35,7 +35,7 @@ The yardstick is the one in `AGENTS.md`: **does it help produce a reliable, main
 ## 2. Where Playwright MCP did better, and why
 
 | # | What Playwright did better | Evidence | Useful for Selenium test authoring? | Only helps the browser task? |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | P-1 | **An ambiguous locator failed loudly and listed every match.** Strict mode rejected `input#jobCode` (2 matches) and `#batchNumber` (101 matches) and showed each candidate's HTML | P#23, P#33, each fixed in 1 retry. selenium silently used the first `id=jobCode` (behind the modal), retried 5 s while it was covered, then failed (S#30). It took 2 inspections (S#31, S#32) to learn the ids were duplicated | **Yes.** `By.id` in the generated test picks the same wrong first match. Knowing about the duplicates is what makes the test locator correct | The *failing* half is a Playwright safety net that Selenium doesn't have. selenium-mcp must not copy it: an action has to behave like `driver.findElement`. It should **report** the ambiguity instead (backlog #1) |
 | P-2 | **Captured the save toast and its role** (`alert "Saved Successfully"`) | P#29. selenium took a screenshot (S#38), but the toast was gone by S#39, so the Selenium test has no toast locator (its assumption 3) | **Yes.** A positive "save succeeded" assertion is better than an indirect signal | Partly luck: P#29 came sooner after the save than S#39 did. Backlog #5 makes it reliable |
 | P-3 | **Action results showed the URL change** (`→ #/app/home`, `→ …/currentbatches`) | P#4, P#10. The Playwright test turned these into `urlContains` waits. selenium needed a separate `getCurrentUrl` (S#12) and its test has no URL checks | **Yes.** `ExpectedConditions.urlContains` is a cheap, robust explicit wait and assertion | No (backlog #4) |
@@ -69,7 +69,7 @@ Any backlog change below must keep these: no new hidden waits, no change to whic
 None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change result text or tool parameters, and item 3 adds one optional parameter to `getPageElements`, which is a core tool. The ranking is a judgement call; impact is estimated from the calls and characters each item would have saved, or the test risk it would have removed, in this run.
 
 | Rank | Item | Impact | Effort |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | Report ambiguous matches on single-element actions | High | S |
 | 2 | Don't prescribe a network wait for a step whose network wait timed out | High | S |
 | 3 | `getPageElements`: `visibleOnly` filter + shorten `data:` URIs and long attribute values | Medium–High | S |
@@ -81,6 +81,7 @@ None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change
 | 9 | Treat pointer-cursor icons as interactive in `getPageElements` trees | Low | S |
 
 ### 1. Report ambiguous matches on single-element actions
+
 - **Problem.** `click id=jobCode` hit the search-panel input behind the modal. It retried 5 s while that input was covered, then failed (S#30). The agent needed S#31 (201 matches) and S#32 to learn that ids are duplicated across the search panel, the modal and every dropdown item. The same app produced Playwright's two strict-mode failures (P#23, P#33). The generated test's `By.id` would hit the same wrong element without any error.
 - **Change.** Keep the action exactly as Selenium would do it (first match). When the locator matches more than one element, add a note to the result, success or failure, such as: `id=jobCode matched 201 elements (2 visible); used the first, which is covered by div.modal-header. A By.id in the test hits the same element: scope it (e.g. css .modal.show input#jobCode) or pass visibleOnly=true.` Always note duplicate **ids**, because they are supposed to be unique. For other strategies, note it only when the first match isn't visible or isn't clickable, so that `text=`/`css` locators that are rightly ambiguous don't add noise.
 - **Where.** A new read-only method on `webdriver/Tools`, e.g. `describeMatches(By)` returning total, visible count and the first match's `ClickabilityChecker` state. It could live in `webdriver/ElementInspector.java`. Wire it into `click`, `sendKeys` and `getText` in `tools/BrowserTools.java` (click at lines 419–450) and the `waitFor*` tools in `tools/WaitTools.java`. Put the message text in a `tools/` helper next to `AutoWaitMessages`.
@@ -90,6 +91,7 @@ None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change
 - **AGENTS.md.** Complies. It doesn't change which element is hit and adds no wait. It must **not** fall back to the visible match automatically, because that would hide exactly what the test would hit.
 
 ### 2. Don't prescribe a network wait for a step whose network wait timed out
+
 - **Problem.** For the login click, the auto-wait timed out with 1 request in flight (S#6). Even so, the result and the report (S#50 item 4) said "follow this step with `Waits.afterAction(driver)`". The `Waits` helper throws `TimeoutException` when its condition isn't met (`WaitCodeGenerator.java:68`), so following the advice would make the test fail at 10 s. The agent spotted this and went against the report (selenium handover §5, assumption 2). The cause: `WaitRecord.needsNetworkWait()` is true when `networkTimedOut`, so `AutoWaitMessages.afterAction` (line 100) and `reportLine` go through `followUp` (line 205), which returns a network wait.
 - **Change.** When `networkTimedOut`, recommend: `Waits.animationsIdle` if animations ran, then an explicit wait on the element the **next** step needs, with a timeout longer than the time observed, or `ignoreUrls` once the URL is known (item 6). Rephrase the timeout note too. "Background requests (analytics, long polling)" is one explanation. The other is "a slow request the next step depends on", and here that was the real one: login was still in progress at S#7–S#9.
 - **Where.** `tools/AutoWaitMessages.java` (`afterAction`, `reportLine`, `followUp`). `WaitRecord.needsWait()` stays true: the step does need *a* wait, just not that one.
@@ -98,6 +100,7 @@ None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change
 - **AGENTS.md.** Directly enforces "results should translate into test code".
 
 ### 3. `getPageElements`: `visibleOnly` filter, and shorten `data:` URIs and long attribute values
+
 - **Problem.** About 9 k of the ~74.5 k output chars were inline base64 `src` (S#21, S#36). S#19 returned 278 matches whose first 15 were all hidden dropdown items, and S#28 and S#31 had the same noise. `getPageElements` has no `visibleOnly` (`tools/PageSourceTools.java:98`), unlike `click`/`elementExists`. In the page script, `describe()` copies every notable attribute unshortened (`webdriver/PageSourceInspector.java:94–119`); only `text` is truncated (120 chars).
 - **Change.** (a) Add an optional `visibleOnly` parameter using `ElementMatch.VISIBLE_ONLY_ALL_DESC`, resolved through `tools.locator(...)`/`FilteredBy` as AGENTS.md requires. Report both `totalMatches` (unfiltered) and `visibleMatches`, so the duplicate-id signal from item 1 isn't lost. (b) In `describe()`, replace `data:` values with `data:image/png;base64,…(4.1 KB)`, and cap other attribute values at ~200 chars with a marker. Never shorten `id`, `name`, `type`, `role`, `for` or `data-testid`, because locators are built from them.
 - **Where.** `tools/PageSourceTools.java` (parameter), `webdriver/PageSourceInspector.java` (`ELEMENTS_JS`), and `webdriver/Tools.getPageElements` overloads (`Tools.java:237–253`).
@@ -106,6 +109,7 @@ None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change
 - **AGENTS.md.** Complies. Read-only.
 
 ### 4. Report URL changes in action results
+
 - **Problem.** Playwright's results showed the route change (P#4, P#10), and its test turned that into `urlContains` waits. selenium needed `getCurrentUrl` (S#12), and its test has no URL checks.
 - **Change.** In `AutoWaiter.run`/`runCoverable`, read `getCurrentUrl()` before the action and again after the configured settle. If it changed, record it, and add a line to the result: `URL changed to …#/app/home. In the test: wait.until(ExpectedConditions.urlContains("/app/home"))`. Catch `UnhandledAlertException` and similar, and skip the line in that case. Strip the query string from what's shown.
 - **Where.** `webdriver/AutoWaiter.java` (`run` line 116, `runCoverable` line 128), `webdriver/WaitRecord.java` (new component), `tools/AutoWaitMessages.afterAction`, and a report line in `reportLine`.
@@ -114,6 +118,7 @@ None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change
 - **AGENTS.md.** Complies. It only observes and adds no wait. Under `NONE` the second URL read happens right after the action, so an SPA route change may not have happened yet. In that case say nothing rather than guess.
 
 ### 5. Report transient feedback elements (toasts/alerts) seen during an action
+
 - **Problem.** The "Saved Successfully" toast covered the modal's icons (S#38) but was gone by S#39. The Selenium test therefore has no locator for the save confirmation and relies on "`#batchNo` disabled" (assumption 3), which is weaker. Playwright happened to catch it as `role=alert` (P#29).
 - **Change.** A page-side `MutationObserver` records elements added during the step that match `[role=alert], [role=status], [aria-live], .toast, .alert, .snackbar, .notification`: a short description (same format as `ClickabilityChecker.shortDescription`), text (≤120 chars), and whether it is still present when the step returns. Report it as: `Appeared during this step: div.toast[role=alert] "Saved Successfully" (gone again before the step returned). It's transient: in the test, wait for it right after the action: visibilityOfElementLocated(By.cssSelector("[role=alert]"))`. Also show what appeared between steps at the next tool call, since a toast often shows up after the settle.
 - **Where.** A **new** resource next to `wait-tracker.js` (e.g. `webdriver/feedback-observer.js`), installed the same way `AutoWaiter` installs the tracker, plus collection in `AutoWaiter` and text in `AutoWaitMessages`. Keep it **out of `wait-tracker.js`**. It isn't a wait, and the tracker is embedded in the `Waits` helper that ships to test projects.
@@ -122,6 +127,7 @@ None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change
 - **AGENTS.md.** Complies. It only observes. The observer must not delay the step's return.
 
 ### 6. Name the in-flight requests when the network wait times out
+
 - **Problem.** "1 request(s) in flight … add their URL to ignoreUrls" (S#6, S#50) gives no URL, so `ignoreUrls` can't be filled in. The agent couldn't tell a background poll from a slow login call, spent 4 calls recovering (S#7–S#10), and hand-rolled a 60 s wait in the test. `wait-tracker.js` counts `pending` but keeps no URLs, and `WaitRecord.pending` is an `int`.
 - **Change.** In `wait-tracker.js`, keep a small set of pending request URLs: path only, no query string (which also avoids leaking tokens), at most 5. Return them from `t.status()`. Carry them as `List<String> pendingUrls` on `WaitRecord`, and print them in `AutoWaitMessages` with a ready `ignoreUrls` value. Have the generated `Waits` helper's `TimeoutException` message include them too, so a CI failure says which request never finished.
 - **Where.** `src/main/resources/com/voltajeba/selenium/mcp/webdriver/wait-tracker.js`, `webdriver/AutoWaiter.java` (`Status` record line 382, parsing ~291), `webdriver/WaitRecord.java`, `tools/AutoWaitMessages.java`, `webdriver/WaitCodeGenerator.java` (`settle` line 154).
@@ -130,6 +136,7 @@ None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change
 - **AGENTS.md.** Change the tracker only in the `.js` resource (rule kept), in ES5 the Java 11 helper can carry. **Don't** source the URLs from `NetworkLogFiles`/CDP, even though network capture already tags entries per step: the rule "don't switch auto-waits to CDP network events" exists because the test can't make the same check, and CDP sees requests the tracker doesn't count, so the two would disagree.
 
 ### 7. Deliver `getWaitCodeSnippets`' helper class as a file
+
 - **Problem.** S#51 was the largest output of the run (≈13.5 k chars, 18% of the total). The agent copies it verbatim and the handover doesn't repeat it, so it does nothing in context after the first read.
 - **Change.** Write `Waits.java` under `.selenium-mcp/` through `PageSnapshotFiles` and return the path, the setup lines and the short usage rules inline. Keep it inline when the server runs with `--selenium.mcp.page-output=inline`. The agent can then copy the file into the test project with its file tools.
 - **Where.** `tools/WaitTools.java` (`getWaitCodeSnippets`, line 350), `tools/PageSnapshotFiles.java` (new `Kind`).
@@ -138,6 +145,7 @@ None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change
 - **AGENTS.md.** Complies. Code still targets the user's project. One trade-off: an agent that never opens the file can't adapt it to the project's existing utilities, so the inline text should say to read it before merging.
 
 ### 8. Don't repeat an unchanged wait report on `closeBrowser`
+
 - **Problem.** `closeBrowser` repeated the 2.7 k report that S#50 had returned one call earlier (S#52).
 - **Change.** Remember the record count at the last `getWaitReport` per session. If nothing was recorded since then, say "wait report unchanged since getWaitReport (17 steps)".
 - **Where.** `tools/BrowserTools.pendingReport` (line 553). Keep the state in `tools/` (e.g. with the session in `BrowserSessions`), not in `webdriver/`.
@@ -145,6 +153,7 @@ None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change
 - **AGENTS.md.** Complies. It keeps the safety net for agents that never asked for the report.
 
 ### 9. Treat pointer-cursor icons as interactive in `getPageElements` trees
+
 - **Problem.** `img#addNew-button`, `#save-button` and `#close-button` are clickable `<img>`s. With a locator they get state flags, but inside a descendants tree (S#21) `isInteractive` skips them, so a tree view doesn't show which icons are clickable.
 - **Change.** In `isInteractive`, also count `img`/`svg`/`span` that have a `title` and `cursor: pointer`.
 - **Where.** `ClickabilityChecker.STATE_FN` (`isInteractive`). It is embedded in the generated `Waits` helper, so check that `ChromeAutoWaitIntegrationTest`'s helper compile still passes. `isInteractive` only affects listings, not `Waits.clickable`.
@@ -152,6 +161,7 @@ None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change
 - **AGENTS.md.** Complies.
 
 ### Considered and rejected
+
 - **Fail on ambiguous locators (Playwright strict mode).** A Selenium test doesn't fail there, so the MCP mustn't either. Item 1 reports instead.
 - **Auto-wait for actionability or retry after the login timeout.** These are hidden waits. The default stays `NONE`, and the fix is to report better (items 2, 6).
 - **Accessibility snapshot with refs, or `fill_form`.** Refs don't translate to `By`, the snapshot missed the icons, and `fill` skips keystroke events the test's `sendKeys` sends.

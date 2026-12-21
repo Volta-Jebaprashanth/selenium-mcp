@@ -1,6 +1,6 @@
 # selenium-mcp
 
-### The Java-based Selenium MCP server built for test automation engineers, with Playwright-MCP-style smart element discovery
+## The Java-based Selenium MCP server built for test automation engineers, with Playwright-MCP-style smart element discovery
 
 [![CI](https://github.com/Volta-Jebaprashanth/selenium-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Volta-Jebaprashanth/selenium-mcp/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Volta-Jebaprashanth/selenium-mcp)](https://github.com/Volta-Jebaprashanth/selenium-mcp/releases/latest)
@@ -22,7 +22,7 @@ Every test automation engineer who's tried pairing an AI coding assistant with a
 `PageSourceTools` gives an agent focused, JSON-shaped views of the page instead of raw markup — scripts only, styles only, and, most powerfully, `getPageElements`: given a locator it finds *every* matching element in one call and hands back the exact ancestor chain and sibling position (`div.container > form#login > input:nth-of-type(2)`) needed to write a locator that's unique on the first try, no more trial-and-error against the live page. See [Page inspection](#page-inspection-pagesourcetools--the-flagship-feature) below.
 
 | | selenium-mcp | Other Selenium MCP servers | Playwright MCP |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Language / stack | Java (Spring Boot) | mostly Node.js / Python | Node.js |
 | Browser engine | Selenium WebDriver (Chrome, Firefox, Edge) | Selenium WebDriver | Playwright (Chromium, Firefox, WebKit) |
 | Structured element discovery (no raw HTML dump) | ✅ filtered queries with ancestor/sibling context | ❌ raw `getPageSource` only | ✅ accessibility-tree snapshot |
@@ -216,24 +216,30 @@ This server is for generating Selenium tests, so by default a session behaves li
    - `animationIdleMillis` then waits until no CSS transition/animation or Web Animation has run for that long. Ignored, since a test never has to wait for them: animations that repeat forever (spinners), animations over in under 150 ms, and transitions that only change colours, shadows or outlines (`color`, `background-color`, `border-*-color`, `outline-*`, `box-shadow`, `text-shadow`, `text-decoration-color`, `caret-color`, `fill`, `stroke`), such as focus rings and hover styles. Fades and slides (`opacity`, `transform`, sizes, positions) still count.
    - Timing out is not an error: the action already happened, and the result says what was still busy. A network timeout names up to 5 requests still in flight (path only, plus host for another origin, never the query string), gives a ready `ignoreUrls` value in case they are background requests, and doesn't prescribe `Waits.networkIdle` for that step, which would time out in the test too. It suggests a longer explicit wait for the next step's element instead. The `Waits` helper's `TimeoutException` names the requests still in flight in the same way.
 2. **Each action reports what it set off.** Navigation, clicks, typing, selects, mouse and key actions, uploads and alert answers all do. The report covers any request or animation the action started, however fast it finished, since a request that takes 40 ms locally can take seconds in CI. It also names the wait the generated test needs at that step:
-   ```
+
+   ```text
    Clicked element located by id=save
    [java] driver.findElement(By.id("save")).click(); Waits.networkIdle(driver);
    [auto-wait] This step set off 1 request(s). Waited 820ms for network idle. In the generated test, follow this step with: Waits.networkIdle(driver);
    ```
+
    A click whose target was covered when it was attempted (by an overlay or spinner) is reported too, whatever the strategy, because `click` retrying through `waitIfCoveredSeconds` is a wait the test has to make as well.
 
    The `[java]` line is the Selenium Java for the step, followed by the same wait the `[auto-wait]` note gives, so the agent can paste it rather than translate the tool call. A covered click finds its target with `Waits.clickable(driver, ...)`; a step whose network wait timed out gets no network wait, only a comment to wait for the next step's element. The locator is the step's own for `id`, `name`, `css`, `xpath`, `className`, `linkText`, `partialLinkText` and `tagName`. For `text`, `partialText` and `label` (whose XPath is too long to paste) and for `index`/`visibleOnly` (which would be a fragile `findElements(...).get(n)`), the server suggests a short `By` for the element, as `getPageElements` does, and uses it only if the element is its first match; otherwise the line says there is no short locator rather than print a long or wrong one. Typed text is never echoed: `sendKeys` prints `sendKeys(<text>)`, since the field may hold a password or a token.
    **Toasts and alerts are reported too, whatever the strategy.** A "Saved successfully" toast is often what a test should assert, and it is usually gone before anyone looks for it. A page script watches for elements matching `[role=alert]`, `[role=status]`, `[aria-live]`, `.toast`, `.alert`, `.snackbar`, `.notification` or `.Toastify__toast` that are shown with text, whether they're added or an existing one is made visible. Each action's result names the ones that appeared while the step ran, or after the previous step returned, with when they appeared and whether they were still shown. It also gives the wait that checks for one:
-   ```
+
+   ```text
    [feedback] During this step the page showed div.Toastify__toast "Saved Successfully" (420ms in, gone after 300ms). To check it, right after the step that caused it: new WebDriverWait(driver, Duration.ofSeconds(5)).until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector(".Toastify__toast"), "Saved Successfully")); It is transient (shown only 300ms), so make a lasting result (the saved row, a now-disabled field) the main assertion.
    ```
+
    With no network wait, a step returns before the response that shows its toast, so the toast turns up in the *next* action's result, as `After step 4 (click By.id: save) returned, ... - that step's feedback, not this one's`. That keeps the agent from attaching it to the wrong step. Turning on `networkIdleMillis` brings it into the step that caused it. This is reporting only: the script isn't part of the `Waits` helper and makes no step wait. No script runs while a JavaScript alert is open, since the browser would dismiss the alert. On Chrome/Edge the script runs from the start of every page load. On other browsers it is installed before the next action, so it misses messages shown during a load.
 
    **URL changes are reported too, whatever the strategy.** The server reads the URL before each action and again once the step (and any wait after it) is done. When it changed, the result says where to and gives the condition that waits for it, which doubles as a check that the step landed on the right page:
-   ```
+
+   ```text
    [url] URL changed to https://app.example.com/index.html#/app/home. To wait for it, or check it, in the test: new WebDriverWait(driver, Duration.ofSeconds(10)).until(ExpectedConditions.urlContains("#/app/home"));
    ```
+
    The condition uses the shortest part of the new URL that the old one didn't contain: the fragment for a hash route, the path (with the host, for another origin) otherwise, and `urlToBe` with the whole URL when the old URL already contained that part. The query string is never shown, since it can hold typed text or tokens; a step that changed only the query string says so without the value. `navigate` says nothing when the page ends on the URL it asked for, and names the URL when it was redirected. With no network wait, a route that changes only after a response hasn't changed yet when the step returns, so it isn't reported; turn on `networkIdleMillis` to see it. The URL isn't read while a JavaScript alert is open, since that would dismiss the alert.
 3. **Failures caused by a missing wait get a hint.** These are no-such-element, click-intercepted, not-interactable and stale-element failures. The hint says what the generated test needs before that step. A failed step reports toasts and alerts as well, since a toast is often what covered the target.
 4. **Before writing the test**, `getWaitReport` lists the steps that need a wait and which one. `closeBrowser` prints the report too, since closing discards it. If `getWaitReport` already returned the same report, it only says the report is unchanged. `getWaitCodeSnippets` returns:
@@ -266,7 +272,7 @@ Errors come back as the driver's one-line message (e.g. `Script error: javascrip
 ### Browser lifecycle & navigation (`BrowserTools`)
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `openBrowser` | Opens a browser window (`chrome`, `firefox`, or `edge`; defaults to `chrome`), with optional `headless`, `incognito`, `windowSize` (e.g. `1920x1080`), `userAgent`, and the wait strategy (`implicitWaitSeconds`, `networkIdleMillis`, `animationIdleMillis`; see [Wait strategy for generated tests](#wait-strategy-for-generated-tests)). Reuses an already-open browser, unless a new `session` name is given (see [Running several browsers](#running-several-browsers)). |
 | `connectToBrowser` | Connects to a Chrome/Edge that is already running with remote debugging (`--remote-debugging-port=<port>` plus a separate `--user-data-dir`), via `debuggerAddress` (defaults to `127.0.0.1:9222`). Takes an optional `session` name. |
 | `launchDebugBrowser` | Launches Chrome/Edge with remote debugging on `port` (default `9222`) and connects to it. The browser keeps running after `closeBrowser`, so test code can attach to the same browser with `ChromeOptions.setExperimentalOption("debuggerAddress", "127.0.0.1:9222")`. Useful for letting an agent inspect the live page where a test failed. If something is already listening on the port, connects to it instead. Takes an optional `session` name; without a `port`, a second debug browser gets the next free one (`9223`, ...). |
@@ -286,7 +292,7 @@ Errors come back as the driver's one-line message (e.g. `Script error: javascrip
 Token-efficient, JSON-shaped alternatives to the raw HTML from `getPageSource` — read only what you actually need instead of parsing the whole page, and never guess at a locator again. This is the capability described in [The problem this solves](#the-problem-this-solves) above, and what sets `selenium-mcp` apart from other Selenium MCP servers.
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `getPageScripts` | Every `<script>` on the page as a JSON array, saved to a file — `src` for external scripts, `content` for inline ones (truncated over 10,000 characters). No markup, no styles, no noise. |
 | `getPageStyles` | Every stylesheet as a JSON array, saved to a file — `href` for external `<link rel="stylesheet">`s, `content` for inline `<style>` tags (same truncation). |
 | `getPageElements` | **The tool for finding locators.** Given a locator, finds *every* matching element (not just the first) and returns each as JSON — tag, notable attributes and its own text, with `<script>`/`<style>`/comments left out. With no locator, returns the whole page as a tree from `<body>` instead (depth-capped via `maxDepth`, default 20). Three optional context toggles for matches: `includeAncestors` — the parent chain up to `<html>`, with `siblingIndex`/`siblingCount` on every node so you can build a locator that's actually unique (e.g. `div.container > form#login > input:nth-of-type(2)`) instead of hitting "multiple elements found"; `includeSiblings` — the other children of the same parent, e.g. a `<label>` right next to an `<input>`; `includeDescendants` — expand a match's own children, for when the locator targets a container rather than a leaf. In a tree, interactive elements (links, buttons, form fields, ARIA buttons, anything with `onclick`/`tabindex`) get the `visible`/`enabled`/`clickable` flags. So do icons that a script handler makes clickable without any of those, such as a React `onClick` on an `<img>`: a named `<img>`/`<svg>` (id, title, alt or aria-label) or an `<i>`/`<span>` with a title or aria-label, showing a pointer cursor and not inside an interactive element. They are marked `pointerIcon: true`, since a pointer cursor suggests a click handler but doesn't prove one. Results are capped (`limit`, default 50) and the response always reports `totalMatches`/`returnedMatches`/`truncated`. `visibleOnly=true` drops hidden matches before the limit is applied and adds `visibleMatches`, so a menu's hidden dropdown items don't crowd out the visible ones while `totalMatches` still shows the locator isn't unique. It uses the `visible` flag below (non-zero size, not `visibility: hidden`, not `opacity: 0`), which can differ from Selenium's `isDisplayed` behind the action tools' `visibleOnly`: an `<option>` in a closed `<select>`, for example, is not visible here but is displayed to Selenium. Long attribute values are shortened: a `data:` URL such as an inline icon's base64 `src` becomes `data:image/png;base64,...(6022 chars)`, and other values over 200 characters are cut with the count of characters left out. `id`, `name`, `type`, `role`, `for` and `data-testid` are never cut. While a modal or dialog is open (`.modal.show`, `[role=dialog]`, `[role=alertdialog]`, `[aria-modal=true]`, `<dialog open>`; the topmost visible one), the response names it in `openModal`, and each match and interactive element gets `inModal: true` or `behindModal: true` — so a repeated id such as a search panel's `#jobCode` behind a popup's `#jobCode` shows up at once, and the locator can be scoped to the dialog (`.modal.show #jobCode`). Each match also gets `by`, a Selenium Java locator to paste into the test, such as `By.id("prefix")`, `By.cssSelector("img[title='Add New']")` or `By.xpath("//a[normalize-space()='Supervisor']")`. Candidates are tried in this order: its `id`, `name` and `data-testid`, a short CSS selector (tag plus `aria-label`/`title`/`alt`/`placeholder`, or up to two stable classes), then an XPath on its text. The first one that finds only this element wins. If none does, each candidate is scoped to the nearest ancestor with a unique id and to the open dialog (`By.cssSelector("#batch #batchNumber")`). If still none does, the response gives the candidate with the fewest matches, plus `byMatches` (how many elements it finds) and `byIndex` (this element's position, to pass as `index`). Ids and classes that look generated (`css-1x2y3z`, `:r1:`, `field_1700123456`) and state classes (`active`, `show`) are never used. |
@@ -324,7 +330,7 @@ main:
 ### Element queries (`ElementQueryTools`) — read-only
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `getText` | Visible text of an element. |
 | `getAttribute` | Value of an HTML attribute/DOM property. |
 | `getCssValue` | Computed CSS property value. |
@@ -339,7 +345,7 @@ main:
 ### Waits (`WaitTools`)
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `waitForVisible` / `waitForClickable` / `waitForPresent` / `waitForInvisible` | Explicit waits on an element, with configurable timeout (default 10s). |
 | `waitForTextPresent` | Waits until an element contains given text. |
 | `waitForTitleContains` / `waitForUrlContains` | Waits on page title / URL. |
@@ -357,7 +363,7 @@ For waiting on in-flight network requests to settle (e.g. after a click that tri
 ### Alerts (`AlertTools`)
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `acceptAlert` / `dismissAlert` | Accept or dismiss a JS alert/confirm/prompt. |
 | `getAlertText` | Read the dialog's text. |
 | `sendKeysToAlert` | Type into a prompt dialog. |
@@ -366,7 +372,7 @@ For waiting on in-flight network requests to settle (e.g. after a click that tri
 ### Frames (`FrameTools`)
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `switchToFrameByIndex` / `switchToFrameByNameOrId` / `switchToFrame` | Switch focus into a frame/iframe. |
 | `switchToDefaultContent` | Return focus to the main document. |
 | `switchToParentFrame` | Move focus up one frame level. |
@@ -374,7 +380,7 @@ For waiting on in-flight network requests to settle (e.g. after a click that tri
 ### Windows & tabs (`WindowTools`)
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `maximizeWindow` / `minimizeWindow` / `fullscreenWindow` | Window state. |
 | `setWindowSize` / `getWindowSize` | Resize / read window size. |
 | `setWindowPosition` | Move the window on screen. |
@@ -386,7 +392,7 @@ For waiting on in-flight network requests to settle (e.g. after a click that tri
 ### Cookies (`CookieTools`)
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `addCookie` | Add a cookie, optionally with domain/path. |
 | `getCookie` / `getAllCookies` | Read cookies. |
 | `deleteCookie` / `deleteAllCookies` | Remove cookies. |
@@ -394,14 +400,14 @@ For waiting on in-flight network requests to settle (e.g. after a click that tri
 ### Screenshots (`ScreenshotTools`)
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `takeScreenshot` | Viewport screenshot by default; `fullPage=true` captures the whole scrollable page (Chrome/Edge via CDP, Firefox natively). Returns the PNG as MCP image content the client can show the model directly, or saves to a file path if given. Content scrolling inside its own container is only captured as far as it's visible. |
 | `takeElementScreenshot` | Screenshot of a single element, returned as an image or saved to a file path. |
 
 ### JavaScript & scrolling (`ScriptTools`)
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `executeScript` | Runs JavaScript in the page context and returns the result (objects/arrays as JSON; a returned Promise is awaited). Optional `timeoutMs` overrides the 30-second script timeout for that call. |
 | `addInitScript` / `removeInitScript` | Registers JavaScript that runs at the start of every page load in the current tab (CDP `Page.addScriptToEvaluateOnNewDocument`), so helpers and hooks survive navigations and reloads. Chrome/Edge only. |
 | `scrollIntoView` | Scrolls an element into view. |
@@ -411,7 +417,7 @@ For waiting on in-flight network requests to settle (e.g. after a click that tri
 ### Mouse & keyboard actions (`ActionsTools`)
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `hover` | Moves the mouse over an element. |
 | `doubleClick` / `rightClick` | Double-click / context-click an element. |
 | `clickAndHold` / `releaseClick` | Press-and-hold / release the mouse button. |
@@ -422,7 +428,7 @@ For waiting on in-flight network requests to settle (e.g. after a click that tri
 ### Dropdowns (`SelectTools`)
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `selectByVisibleText` / `selectByValue` / `selectByIndex` | Select an option from a `<select>`. |
 | `deselectAllOptions` | Clear selections in a multi-select. |
 | `getSelectedOptionsText` | Read the currently selected option(s). |
@@ -431,7 +437,7 @@ For waiting on in-flight network requests to settle (e.g. after a click that tri
 ### Files (`FileTools`)
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `uploadFile` | Uploads a local file via an `<input type="file">` element. |
 | `printToPdf` | Prints the current page to PDF — returns base64, or saves to a file path if given. |
 
@@ -452,7 +458,7 @@ Network capture starts when a Chrome or Edge session opens, and `openBrowser`'s 
 - Capture routes every request through Selenium's interceptor, which adds a few milliseconds to each. It doesn't change what passes or fails, but if a page with very many requests gets slow, turn it off.
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `startNetworkCapture` / `stopNetworkCapture` | Start (or restart, with a URL regex filter) / pause capture. Capture usually starts by itself when the session opens. |
 | `getNetworkLog` | One line per captured request (id, step, method, status, duration, URL), filtered by URL regex, method, `status`, `step` or `sinceStep`; the most recent matches (default 50) in order, and the log file's path. |
 | `getNetworkEntry` | One request in full, by id: headers and bodies. |
@@ -471,7 +477,7 @@ Network capture starts when a Chrome or Edge session opens, and `openBrowser`'s 
 A standalone HTTP client, independent of the browser session — usable whether or not a browser is open. Lets an agent exercise a backend API directly (seed/verify test data, or test a service with no UI at all) alongside browser-driven automation. Every response comes back as JSON: `{status, headers, body, durationMillis}`.
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `httpGet` / `httpDelete` | Send a GET/DELETE request with optional headers. |
 | `httpPost` / `httpPut` / `httpPatch` | Send a POST/PUT/PATCH request with a body and optional headers. |
 | `httpRequest` | Send a request with an arbitrary HTTP method (e.g. HEAD, OPTIONS). |
@@ -481,12 +487,12 @@ Headers are passed as a JSON object string, e.g. `{"Authorization": "Bearer xyz"
 ### System (`SystemTools`)
 
 | Tool | Description |
-|---|---|
+| --- | --- |
 | `getStatus` | Basic server health check. |
 
 ## Project structure
 
-```
+```text
 src/main/java/com/voltajeba/selenium/mcp/
 ├── McpServerApplication.java     # Spring Boot entry point
 ├── tools/                        # @McpTool-annotated classes — the MCP-facing surface

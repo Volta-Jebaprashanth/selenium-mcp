@@ -1,6 +1,7 @@
 # Handover: selenium-mcp
 
 ## 0. Run info
+
 - **MCP + version:** selenium-mcp (stdio). It reported no version in any tool output, and I didn't call `getStatus`. Only the `core` toolset was listed; I didn't need the gateway (`listTools`/`describeTool`/`callTool`).
 - **Model:** Claude Opus 5.5 (`claude-opus-5-5`), Claude Code in VS Code
 - **Date:** 2026-12-16
@@ -10,8 +11,9 @@
 - /context and /cost: **USER TO FILL**
 
 ## 1. Step summary table
+
 | Step | Result | Seconds | Browser tool calls | Failed calls | Inspection calls before first action | Notes |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | 0 (pre) | – | 4 | 0 | 0 | – | 1 ToolSearch to load 20 deferred schemas (discovery overhead) |
 | 1 Open URL | pass | 20 | 2 | 0 | 0 | openBrowser + navigate |
 | 2 Login | pass | 19 | 4 | 0 | 1 | Login click: network-idle wait hit its 10 s timeout with 1 request still in flight; the MCP said so |
@@ -23,6 +25,7 @@
 | 8 Wait report / snippets / close | pass | 5 (+ untimed code writing) | 3 | 0 | 2 | Used getWaitReport and getWaitCodeSnippets |
 
 ## 2. Totals
+
 - **Total browser tool calls: 52.** Failed calls: **1** (#30). Unintended or useless results: 3 (#7 0 matches because the page hadn't changed yet, #39 toast already gone, #47 my locator was wrong). **Retries: 3** (#33 retried #30, #49 retried #47, #10 was a recovery wait after #7).
 - **Calls by tool:** getPageElements 20, click 13, sendKeys 4, takeScreenshot 4, elementExists 3, openBrowser 1, navigate 1, waitForVisible 1, getCurrentUrl 1, getText 1, getWaitReport 1, getWaitCodeSnippets 1, closeBrowser 1.
 - **Inspection/read vs action:** 32 inspection/read/wait (incl. waitForVisible, getWaitReport, getWaitCodeSnippets) vs 20 action (openBrowser, navigate, 4 sendKeys, 13 clicks, closeBrowser).
@@ -36,12 +39,13 @@
 - **Tools exposed at start:** 25 selenium-mcp tools (core toolset). In Claude Code they were deferred, so 1 ToolSearch call loaded 20 schemas. I made no listTools/describeTool/callTool calls; the core set was enough.
 
 ## 3. Full tool-call log
+
 | # | Step | Tool | Args (short) | Output chars | OK? | Note |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | 1 | 1 | openBrowser | chrome, 1920x1080, networkIdle 500, animIdle 300 | 620 | yes | Reported wait strategy + network log file path |
 | 2 | 1 | navigate | app URL | 270 | yes | "1 animation → Waits.animationsIdle" |
 | 3 | 2 | getPageElements | css `input, button` | 800 | yes | Found `#username`, `#password`, `#LoginSignIn` with visible/clickable flags |
-| 4 | 2 | sendKeys | id=username, <test-user> | 230 | yes | |
+| 4 | 2 | sendKeys | id=username, `<test-user>` | 230 | yes | |
 | 5 | 2 | sendKeys | id=password, ****** | 230 | yes | |
 | 6 | 2 | click | id=LoginSignIn | 420 | yes* | Waited 10.0 s for network idle, timed out with 1 request in flight; it said so and suggested ignoreUrls |
 | 7 | 3 | getPageElements | xpath text()='Labor' | 70 | no (0 matches) | Page still on login screen |
@@ -92,8 +96,9 @@
 | 52 | 8 | closeBrowser | – | 2,700 | yes | Repeated the wait report |
 
 ## 4. Locators
+
 | Element | Locator used in session | Locator for the Java test | Strategy | Unique? | Stability 1-5 + why |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | Username | id=username | `By.id("username")` | id | yes | 5: semantic id |
 | Password | id=password | `By.id("password")` | id | yes | 5 |
 | Login button | id=LoginSignIn | `By.id("LoginSignIn")` | id | yes | 5 |
@@ -117,10 +122,11 @@
 **Translatability:** Every locator was a native Selenium strategy (id/css/xpath), and the tool echoed it in `By.*` form (the wait report lists `By.id: …`, `By.cssSelector: …`), so it went straight into Java with no translation. The effort went elsewhere: the app reuses ids (`jobCode`, `status`, `batchNumber`, `app-overview-dropdown-btn`, `close-button`) on the search panel, the modal and every dropdown item, so most ids had to be scoped to a container. `getPageElements` showed this clearly through `totalMatches`, `visible` and `coveredBy`. It took 2 extra inspection calls (#31, #32) and 1 failed click to learn it.
 
 ## 5. Synchronization / waits
+
 The MCP waited after every action (network idle 500 ms + animations idle 300 ms, as configured) and reported it each time, with the exact `Waits.*` call to put in the test. I used `getWaitReport` and `getWaitCodeSnippets`; the test below uses the helper it generated.
 
 | Step | Wait needed? | How I found out | Wait in the Java test |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 open | animations | tool told me (#2) | `Waits.animationsIdle` |
 | 2 login | **yes, long**: login request outlived the 10 s network-idle timeout | tool told me (#6: "network never went idle … 1 request in flight"), then a 0-match lookup (#7) and a disabled login button (#9) | `Waits.animationsIdle`, then `WebDriverWait(60s)` for the Labor link to be visible. **Not** `Waits.afterAction` as the report says: `networkIdle` would throw TimeoutException at 10 s here |
 | 3 menus | animations (submenu expand); Current Batches: 11 requests | tool told me | `Waits.clickable` before each menu click; `Waits.afterAction` after Current Batches |
@@ -135,6 +141,7 @@ The MCP waited after every action (network idle 500 ms + animations idle 300 ms,
 The only waiting it did beyond the configured strategy was the covered-element retry on #30 ("after 5s"), and it reported that too.
 
 ## 6. Hard spots
+
 - **Login timing (steps 2–3):** the login XHR kept going past the 10 s network-idle limit. The MCP said so plainly. I moved on too quickly, then took 3 calls (#7 0 matches, #8 screenshot, #9 disabled button) to see that login was still in progress. #10 `waitForVisible` (60 s) fixed it. **5 calls.**
 - **Menu navigation:** smooth. I did one getPageElements (with ancestors) before each click to learn the menu structure: 3 inspections + 3 clicks.
 - **Plus icon:** an `<img>`, not a button. My first query (`button, [role=button], …`) returned 278 matches, mostly hidden dropdown items. I located the icon through the page-header siblings/descendants. **4 inspections.** Each icon query also dumped a few KB of inline base64 `src`.
@@ -145,6 +152,7 @@ The only waiting it did beyond the configured strategy was the covered-element r
 - **Result grid assertion:** the batch-number cell also holds a hidden action dropdown. A td-text XPath returned false (#47) while `getText` (visible text) returned the number. One descendants inspection (#48) showed the inner button. **2 extra calls.**
 
 ## 7. Feedback quality
+
 - **Page understanding: 4/5.** `getPageElements` with `visible`/`clickable`/`coveredBy`/`totalMatches` and ancestors told me exactly what I needed (e.g. #31 exposed the duplicate ids). Minus one because a whole-page view or role filter would have avoided the noisy first passes (#19, #24).
 - **Error messages: 5/5.** #30 named the covering element, said it retried 5 s, and gave the test-side fix. #6 warned that the network never went idle and why.
 - **Output size / noise: 3/5.** Inline base64 `src` values (#21, #36: ~9 k chars of noise) and long ancestor chains with no visible-only filter in `getPageElements` inflated outputs. Action results themselves are compact (~250 chars).
@@ -152,6 +160,7 @@ The only waiting it did beyond the configured strategy was the covered-element r
 - **Confidence the test passes first time: 3/5.** Locators and waits come from observed behaviour. Unverified risks: login duration, whether `Waits.clickable` on the close icon is enough while the toast is up, job code test data, and the "batchNo disabled after save" signal. The test was not run.
 
 ## 8. Generated Selenium Java test
+
 Uses the `Waits` helper from `getWaitCodeSnippets` (#51) verbatim; it is not repeated here because it is 13 k chars and is the tool's own output. Waits are placed per `getWaitReport` (#50), with the one deliberate deviation after login explained in §5.
 
 ```java
@@ -437,6 +446,7 @@ class CreateFutureBatchTest {
 ```
 
 **Assumptions / guesses in the test:**
+
 1. Login finishes within 60 s. The session only showed it takes more than 10 s and less than about 25 s.
 2. After login, `Waits.afterAction` is replaced by an explicit wait for the Labor link, because the network never went idle (report #50 item 4 recommends `ignoreUrls`; I didn't find out which URL was still in flight).
 3. "Save succeeded" = `#batchNo` filled **and disabled**, seen once (#39). The toast locator is unknown because it disappeared before inspection.
@@ -450,6 +460,7 @@ class CreateFutureBatchTest {
 11. The test was not executed.
 
 ## 9. Wishlist
+
 1. **Have `getPageElements` truncate long attribute values.** It should shorten `data:` URIs in `src` and `href` (e.g. `"src":"data:image/png;base64,…(4.1 KB)"`). Log #21 and #36 spent ~9 k chars of ~74 k on base64.
 2. **Give `getPageElements` a `visibleOnly` filter, like `click`/`elementExists` have.** Log #19 returned 278 matches whose first 15 were all hidden dropdown items. #28 and #31 had the same noise.
 3. **Return the URL(s) still in flight when network idle times out after an action.** "1 request in flight" with no URL means `ignoreUrls` can't be filled in. With the URL I could have used the recommended `Waits.afterAction` after login. Log #6, #50 item 4.

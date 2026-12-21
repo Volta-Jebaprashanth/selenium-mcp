@@ -1,6 +1,7 @@
 # Handover: selenium-mcp
 
 ## 0. Run info
+
 - **MCP + version:** selenium-mcp; no version was reported by any call I made
 - **Model:** Claude Opus 5.5 (`claude-opus-5-5`)
 - **Date:** 2026-12-21
@@ -12,7 +13,8 @@
 - **Final outcome:** PASS for the flow. Batch **C104312** was created, searched for and found as the only result row. The generated Java test was **not compiled or run**.
 - **/context and /cost numbers:** USER TO FILL
 
-**Read before comparing**
+### Read before comparing
+
 - **Character counts are estimates** made by eye from the outputs, not measured. Treat them as +/-20%.
 - **Possible bias:** the session ran inside the selenium-mcp repository, so its `AGENTS.md` (which describes the server's design) was loaded into my context automatically. I did not open any source or docs, but this was not a fully blind run.
 - **Non-browser calls beyond `date`:** two `ToolSearch` calls to load the tools; one `Read` of `Waits.java`, the helper file `getWaitCodeSnippets` generates and says to read; one `Glob` to check whether the output folder existed; and the calls that wrote this file.
@@ -20,8 +22,9 @@
 - **Leftover data:** batch C104312 is still in the QA environment.
 
 ## 1. Step summary table
+
 | Step | Result (pass/fail) | Seconds | Browser tool calls | Failed calls | Inspection calls before first action | Notes |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | 1. Open URL | pass | 20 | 3 | 0 | 0 | Includes opening the browser |
 | 2. Log in | pass | 34 | 6 | 1 | 0 | Used the step 1 page read. Backend slow: network still busy after 10 s |
 | 3. Labor > Supervisor > Current Batches | pass | 15 | 5 | 0 | 0 | Last read (#14) was too big and went to a file |
@@ -32,15 +35,16 @@
 | 8. Write the test | written, not run | 131 | 3 | 0 | n/a | Wait report, snippets, close browser |
 
 ## 2. Totals
+
 - **Total browser tool calls:** 46
 - **Failed calls:** 1 (#7)
 - **Retries:** 1 (#9 repeats #7 with valid arguments)
 - **Calls that succeeded but missed their purpose:** 2 (#14 went to a file, #33 was too late for the toast)
 
-**Calls by tool name**
+### Calls by tool name
 
 | Tool | Count |
-|---|---|
+| --- | --- |
 | getPageElements | 15 |
 | click | 12 |
 | takeScreenshot | 8 |
@@ -53,17 +57,18 @@
 | getWaitCodeSnippets | 1 |
 | closeBrowser | 1 |
 
-**Inspection vs action**
+### Inspection vs action
+
 - Inspection/read: 23 (15 `getPageElements`, 8 screenshots)
 - Actions: 18 (navigate, 12 clicks, 4 sendKeys, 1 pressKey)
 - Other: 5 (open, close, one explicit wait, wait report, snippets)
 
 **Output size:** about 67,000 characters of text, plus 8 screenshot images that are not counted in characters. `Waits.java` (19,111 characters, as reported by the tool) was read separately from disk.
 
-**5 largest outputs**
+### 5 largest outputs
 
 | Tool | # | Step | Chars (approx.) | Contents |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | getPageElements | 20 | 4 | 13,500 | 50 of 58 visible modal controls; I needed about 5 |
 | getPageElements | 9 | 2 | 11,000 | Whole App Info page; I needed the menu |
 | getPageElements | 15 | 4 | 7,400 | 27 visible controls on Current Batches; the plus icon was not among them |
@@ -72,16 +77,18 @@
 
 The matches in #14 were 63,731 characters, but they were saved to a file and only a message of about 750 characters came back.
 
-**Tools and discovery**
+### Tools and discovery
+
 - Tools exposed at start: 25
 - `listTools` / `describeTool` / `callTool`: 0 calls
 - `ToolSearch`: 2 (the first ran before the server had connected and found nothing)
 
 ## 3. Full tool-call log
+
 `px` means the result was an image.
 
 | # | Step | Tool | Args (short) | Output chars | OK? | Note |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | 1 | 1 | openBrowser | chrome, 1920x1080, network 500, animation 300 | 560 | yes | Confirms wait strategy; network capture on |
 | 2 | 1 | navigate | app URL | 360 | yes | 1 animation; suggests `Waits.animationsIdle` |
 | 3 | 1 | getPageElements | whole page | 1,650 | yes | Login form with ids |
@@ -130,8 +137,9 @@ The matches in #14 were 63,731 characters, but they were saved to a file and onl
 | 46 | 8 | closeBrowser | - | 170 | yes | |
 
 ## 4. Locators
+
 | Element | Locator used in session | Locator for the Java test | Strategy (id/css/xpath/text/role/ref) | Unique? | Stability 1-5 + why |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | Username | id=username | `By.id("username")` | id | Yes in the page read | 5, semantic id |
 | Password | id=password | `By.id("password")` | id | Yes in the page read | 5, semantic id |
 | Login button | id=LoginSignIn | `By.id("LoginSignIn")` | id | Yes in the page read | 5, semantic id |
@@ -153,6 +161,7 @@ The matches in #14 were 63,731 characters, but they were saved to a file and onl
 | All result rows | css=tbody tr | same | css | 1 row after search | 3, any other table would match |
 
 **Were the locators usable in Selenium?** Yes. There were no refs or roles to translate: results return `By` expressions, and actions return a `[java]` line. I rewrote some by hand because the suggestion was poor:
+
 - **Result row (#42):** `//tr[normalize-space()='C104312View & EditDeleteF0JOB0112/20/26']` contains the whole row's text.
 - **Status menu (#23):** the same problem, with all option labels run together.
 - **Batch number filter (#36):** suggested a class selector matching 9 elements when `input#batchNumber` works.
@@ -161,8 +170,9 @@ The matches in #14 were 63,731 characters, but they were saved to a file and onl
 Effort was small: about five locators adjusted, no extra calls needed for the translation itself.
 
 ## 5. Synchronization / waits
+
 | Step | Wait needed? | How I found out | Wait in the Java test |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Open URL | Login panel slides in | Tool (#2) | `animationsIdle`, then `clickable(username)` |
 | Login | Yes, more than 10 s of slow requests | Tool (#6), which also warned against `networkIdle` here | `animationsIdle`, then `clickable(Labor, 60 s)` |
 | Labor, Supervisor | Menu animation | Tool (#10, #12) | `animationsIdle` |
@@ -177,13 +187,15 @@ Effort was small: about five locators adjusted, no extra calls needed for the tr
 
 **Did the MCP wait on its own?** Yes, because I turned the waits on. After each action it waited for network and animations to go idle, and it printed the durations when something had happened. It also said when its own wait timed out (#6). No click was reported as retried because of a covered target.
 
-**Two gaps in the wait report (#44)**
+### Two gaps in the wait report (#44)
+
 1. The toast over the close button is missing. My calls were slow enough for it to disappear first. A test runs faster and could hit `ElementClickInterceptedException`.
 2. It says unlisted steps "need no wait", and typing the batch number is unlisted. But #39 had already tied a late spinner to that step.
 
 ## 6. Hard spots
+
 | Spot | What happened | Calls | How solved |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Plus icon | Large container read went to a file; my next selector left out `img` | 4 (#14-17) | Screenshot, then a read of the header icon group |
 | Status dropdown | Custom button menu, not a `<select>` | 4 (#22-25) | Clicked the field, picked the option by text |
 | Job code dropdown | 148 options, all sharing the input's id | 4 (#26-29) | Scoped to the open modal menu |
@@ -195,8 +207,9 @@ Effort was small: about five locators adjusted, no extra calls needed for the tr
 | Iframes, stale elements | None encountered | 0 | - |
 
 ## 7. Feedback quality
+
 | Area | Rating | Evidence |
-|---|---|---|
+| --- | --- | --- |
 | Page understanding | 4 | `getPageElements` gave ids, state and `openModal`, but I still took 8 screenshots, and key facts (toast, generated number) came from those |
 | Error messages | 4 | The only error (#7) said exactly what to add; one example is thin evidence |
 | Output size / noise | 3 | #20 returned 13,500 chars for about 5 fields, and the same "Loading..." advice came back on 9 results |
@@ -204,11 +217,13 @@ Effort was small: about five locators adjusted, no extra calls needed for the tr
 | Confidence the test passes first time | 3 | Locators were exercised live, but the test was never compiled or run, and the toast and suggestion timing are inferred |
 
 ## 8. Generated Selenium Java test
+
 I used `getWaitReport` and `getWaitCodeSnippets`. The test needs the generated helper `Waits.java`, which the MCP saved to `.selenium-mcp/Waits.java`. Copy it into the same package and add the package line. It is 375 lines, so it is not repeated here.
 
 Needs Java 11+, Selenium 4 and JUnit 5. Set `APP_PASSWORD` in the environment (password: `******`).
 
 ### LoginPage.java
+
 ```java
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -248,6 +263,7 @@ public class LoginPage {
 ```
 
 ### NavigationMenu.java
+
 ```java
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -287,6 +303,7 @@ public class NavigationMenu {
 ```
 
 ### BatchDialog.java
+
 ```java
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -371,6 +388,7 @@ public class BatchDialog {
 ```
 
 ### CurrentBatchesPage.java
+
 ```java
 import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
@@ -441,6 +459,7 @@ public class CurrentBatchesPage {
 ```
 
 ### CreateBatchTest.java
+
 ```java
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -508,6 +527,7 @@ class CreateBatchTest {
 ```
 
 ### Assumptions and guesses
+
 1. **Not compiled or run.** The benchmark rules allowed only browser calls.
 2. **Toast timing.** It was visible right after saving and gone about 7 s later. The 15 s limit on the close button is a guess.
 3. **Suggestion request timing.** The 3 s quiet period is inferred from one spinner seen 2.1 s after typing. It adds at least 3 s to every run.
@@ -520,6 +540,7 @@ class CreateBatchTest {
 10. **JUnit 5** was my choice.
 
 ## 9. Wishlist
+
 1. **`click` should report toasts that appear.** #31 should have returned the "Saved Successfully" text and a locator. Instead I needed #32 to see it, and #33 was too late to inspect it.
 2. **Warn when something new covers controls after an action.** After #31, a line such as "a toast now covers `#close-button`; use `Waits.clickable` before clicking it" would expose a failure that the slow session hid. `getWaitReport` (#44) should carry it too.
 3. **`getWaitReport` should include late effects of a step.** #39 linked a spinner to the typing in #37, yet #44 says unlisted steps need no wait. It should list that step with a suitable wait.
