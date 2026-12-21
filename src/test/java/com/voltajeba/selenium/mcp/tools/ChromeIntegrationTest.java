@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -160,6 +161,31 @@ class ChromeIntegrationTest {
             </body></html>
             """;
 
+    // The benchmark's traps for suggested locators: an id shared with menu buttons, in and outside a dialog, a
+    // results grid whose rows have no id or class, and menus whose whole text is their items' run together.
+    private static final String REPEATED_PAGE = """
+            <!doctype html><html><head><link rel="icon" href="data:,"><title>repeated</title></head><body>
+              <div class="filter"><button id="batchNumber" class="opt">C1</button><button id="batchNumber" class="opt">C2</button>
+                <input id="batchNumber" class="opt"></div>
+              <input id="jobCode" class="opt">
+              <table><thead><tr><th>Batch</th><th>Status</th><th>Date</th></tr></thead><tbody>
+                <tr><td><button>C104312</button></td><td><a href="#v">View &amp; Edit</a><a href="#d">Delete</a></td><td>F</td></tr>
+                <tr><td><button>C104313</button></td><td><a href="#v">View &amp; Edit</a><a href="#d">Delete</a></td><td>F</td></tr>
+                <tr><td>Total</td><td>2</td><td>F</td></tr>
+                <tr><td>F</td><td>F</td><td>F</td></tr>
+              </tbody></table>
+              <ul><li>A - ACTIVE</li><li><i></i><span>F - FUTURE</span></li></ul>
+              <button><span>Create</span> <span>Put</span></button>
+              <select><option>One</option><option>Two</option></select>
+              <div onclick="1"><span>Left</span><span>Right</span></div>
+              <div class="modal show" role="dialog"
+                   style="display:block;position:fixed;top:400px;left:0;width:300px;height:100px;background:#fff">
+                <button id="jobCode" class="opt">J1</button><button id="jobCode" class="opt">J2</button>
+                <input id="jobCode" class="opt">
+              </div>
+            </body></html>
+            """;
+
     // What the outline must keep (icons with no role or text, a field's value, a wrapper's controls) and
     // leave out (hidden elements, a tooltip span, a password, a hidden input, landmarks with nothing to act on).
     private static final String OUTLINE_PAGE = """
@@ -205,6 +231,7 @@ class ChromeIntegrationTest {
                 case "/inspect" -> INSPECT_PAGE;
                 case "/locate" -> LOCATE_PAGE;
                 case "/outline" -> OUTLINE_PAGE;
+                case "/repeated" -> REPEATED_PAGE;
                 case "/icons" -> ICONS_PAGE;
                 default -> PAGE;
             };
@@ -693,6 +720,68 @@ class ChromeIntegrationTest {
         // The whole page's <body> entry gets none; nor does a tree node.
         JsonNode page = json.readTree(tools.getPageElements(20)).get("matches").get(0);
         assertFalse(page.has("by") || page.get("descendants").toString().contains("\"by\""), page.toString());
+    }
+
+    /** The benchmark's S#20 and S#36: only the input's tag tells it from the buttons that repeat its id. */
+    @Test
+    void aRepeatedIdIsSuggestedWithItsTagAndDialog() {
+        tools.navigateTo(baseUrl + "/repeated");
+
+        assertSuggests("By.cssSelector(\"input#batchNumber\")", "input#batchNumber");
+        assertSuggests("By.cssSelector(\".modal.show input#jobCode\")", ".modal input");
+
+        // Behind the dialog, neither the tag nor a scope tells it apart: the fewest matches, with its position.
+        LocatorSuggester.Suggestion behind = suggest("body > input");
+        assertEquals("By.cssSelector(\"input#jobCode\")", behind.by());
+        assertEquals(2, behind.matches());
+        assertEquals(0, behind.index());
+
+        String clicked = new BrowserTools(sessions).click("id", "jobCode", 3, null, 0);
+        assertJavaLine("driver.findElement(By.cssSelector(\".modal.show input#jobCode\")).click();", clicked);
+    }
+
+    /** The benchmark's S#42 and S#23: a row's or a menu's whole text breaks when any cell or item changes. */
+    @Test
+    void aContainerIsNotSuggestedByItsWholeText() throws Exception {
+        tools.navigateTo(baseUrl + "/repeated");
+
+        assertSuggests("By.xpath(\"//tr[.//button[normalize-space()='C104312']]\")", "tbody tr:nth-child(1)");
+        assertSuggests("By.xpath(\"//tr[.//button[normalize-space()='C104313']]\")", "tbody tr:nth-child(2)");
+        assertSuggests("By.xpath(\"//tr[td[normalize-space()='Total']]\")", "tbody tr:nth-child(3)");
+        assertSuggests("By.xpath(\"//tr[th[normalize-space()='Batch']]\")", "thead tr");
+        LocatorSuggester.Suggestion ambiguous = suggest("tbody tr:nth-child(4)");
+        assertEquals("By.xpath(\"//tr[td[normalize-space()='F']]\")", ambiguous.by());
+        assertEquals(4, ambiguous.matches());
+        assertEquals(3, ambiguous.index());
+
+        // One piece of text is the element's own, even inside a child; so is a button's split label.
+        assertSuggests("By.xpath(\"//li[normalize-space()='A - ACTIVE']\")", "li:nth-child(1)");
+        assertSuggests("By.xpath(\"//li[normalize-space()='F - FUTURE']\")", "li:nth-child(2)");
+        assertSuggests("By.xpath(\"//button[normalize-space()='Create Put']\")", "body > button");
+
+        assertNull(suggest("ul"));
+        assertNull(suggest("select"));
+        JsonNode menu = new ObjectMapper().readTree(tools.getPageElements("css", "ul", false, false, false, 20, 5))
+                .get("matches").get(0);
+        assertFalse(menu.has("by") || menu.has("byMatches") || menu.has("byIndex"), menu.toString());
+        String outline = new PageSourceTools(sessions, new PageSnapshotFiles("inline", ""))
+                .getPageOutline("tagName", "body", null);
+        assertTrue(outline.contains("div \"LeftRight\" (no locator found; getPageElements describes it)"), outline);
+        tools.executeScript("document.querySelector('.modal').remove()");
+        assertJavaLine(StepCode.NO_SHORT_LOCATOR,
+                new BrowserTools(sessions).click("css", "table, ul", 1, null, 0));
+    }
+
+    private static LocatorSuggester.Suggestion suggest(String css) {
+        return new LocatorSuggester(tools.getDriver()).suggest(tools.getDriver().findElement(By.cssSelector(css)));
+    }
+
+    /** The suggestion is {@code expected}, and finds the element at {@code css} and nothing else. */
+    private static void assertSuggests(String expected, String css) {
+        LocatorSuggester.Suggestion s = suggest(css);
+        assertEquals(expected, s.by());
+        assertEquals(List.of(tools.getDriver().findElement(By.cssSelector(css))),
+                tools.getDriver().findElements("xpath".equals(s.type()) ? By.xpath(s.value()) : By.cssSelector(s.value())));
     }
 
     @Test

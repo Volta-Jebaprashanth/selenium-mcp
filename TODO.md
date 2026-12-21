@@ -27,14 +27,14 @@ Read [AGENTS.md](AGENTS.md) first. Change what the server **reports**, not what 
 
 ## Overview
 
-Next is item 4. Do 1–4 first: they are small, and they fix or expose code that already exists.
+Items 1–4 are done. Next is item 5: part A is a wording change, part B is the larger piece.
 
 | # | Item | Impact | Size | Depends on |
 | --- | --- | --- | --- | --- |
 | 1 | Toast observer misses nested toasts (done, confirm on the test app) | High | XS | – |
 | 2 | Don't suggest asserting on loading spinners (done) | High | S | – |
 | 3 | Make `getPageOutline` discoverable (done, confirm in the next benchmark) | High | S | – |
-| 4 | Better `by` suggestions | High | S | – |
+| 4 | Better `by` suggestions (done, confirm in the next benchmark) | High | S | – |
 | 5 | Wait report: late effects | High | XS (A), M (B) | – |
 | 6 | Say how long an explicit wait took | Medium | XS | – |
 | 7 | Say which controls a visible toast covers | Medium | M | 1, 2 |
@@ -56,16 +56,10 @@ Next is item 4. Do 1–4 first: they are small, and they fix or expose code that
   - `core` is now 14.37% of the full list (14,969 of 104,151 characters). The limit is 15%, so little room is left for another `core` tool.
   - [ ] Confirm in the next benchmark that the agent uses it (see P4).
 
-- [ ] **4. Suggest better `by` locators.** *(S#20, S#23, S#36, S#42)*
-  - **Problem:** about five suggestions had to be rewritten by hand.
-    - **Repeated ids:** S#36 suggested a class matching 9 elements and S#20 one matching 21, where `input#batchNumber` and `.modal.show input#jobCode` work.
-    - **Container text:** S#42 suggested `//tr[normalize-space()='C104312View & EditDelete…']`, and S#23 did the same for a menu. That breaks when any cell changes.
-  - **Fix**, in `suggestCandidates` (`webdriver/LocatorSuggester.java`):
-    1. Add `tag#id` right after the bare id. The existing scoping then also tries it inside the dialog. Escape the id with `CSS.escape`.
-    2. Offer whole-text XPath only when the element has no element children, or is itself a button, link, option or similar.
-    3. Optional: for a table row, offer a row found by a short unique cell or button text, e.g. `//tr[.//button[normalize-space()='C104312']]`.
-  - **Watch for:** after step 2, a row or container with no other candidate gets no `by` at all. That is better than a brittle one, but `getPageElements`, `getPageOutline` and the `[java]` line must all handle it.
-  - **Test:** `ChromeIntegrationTest`: an input sharing its id with menu buttons, inside and outside a dialog, and a row with several cells. `LocatorSuggesterTest` mocks the driver, so it can't cover the script.
+- [x] **4. Suggest better `by` locators.** *(S#20, S#23, S#36, S#42)*
+  - Fixed in `LocatorSuggester` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages: `tag#id` for repeated ids, no whole-container text, and table rows found by one button, link or cell.
+  - Text is still offered when it is a single piece, even inside a child, so a menu's `<li><i></i><span>Labor</span></li>` keeps its locator.
+  - [ ] Confirm in the next benchmark that fewer suggestions are rewritten by hand (about 5 in this run).
 
 - [ ] **5. Include late effects in the wait report.** *(S#37, S#39, S#44)*
   - **Problem:** `getWaitReport` says steps not listed "need no wait" (`AutoWaitMessages.java:177`). That was wrong for typing the batch number: the network log shows a suggestion request starting 1.1 s after the step returned, when the 500 ms idle window had already passed. The agent had to guess a 3 s quiet period, which slows every test run and may still be wrong.
@@ -109,7 +103,7 @@ Next is item 4. Do 1–4 first: they are small, and they fix or expose code that
 
 Not raised by the new run. Pick them up when working nearby.
 
-- [ ] **Use one source for scoped locators.** `MatchNotes.innerCss` still builds its own CSS for the duplicate-match message. Reuse `LocatorSuggester`/`LocatorCode`, best done after item 4.
+- [ ] **Use one source for scoped locators.** `MatchNotes.innerCss` still builds its own CSS for the duplicate-match message. Reuse `LocatorSuggester`/`LocatorCode`, now that item 4 is done.
 - [ ] **Report a URL that changes after a `NONE` step returned**, at the next action, as `[feedback]` does. A window switch between steps must not read as a URL change.
 - [ ] **Don't dismiss an alert that opens while a step settles.** A settle poll is a page script, so it can still dismiss that alert. This is rare.
 

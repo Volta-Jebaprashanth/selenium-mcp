@@ -27,7 +27,7 @@ final class StepCode {
     static final String PREFIX = "\n[java] ";
     static final String TYPED = "<text>";
     static final String NO_SHORT_LOCATOR = "no short Java locator for this element; getPageElements with the same "
-            + "locator gives one";
+            + "locator describes it";
 
     private StepCode() {
     }

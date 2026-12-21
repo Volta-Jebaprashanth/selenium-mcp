@@ -10,11 +10,15 @@ import java.util.Map;
 
 /**
  * Proposes a {@code By} a test can use for an element: the first candidate, in order, that matches only that
- * element. Candidates are its {@code id}, {@code name}, {@code data-testid}, a short CSS selector (tag plus
- * {@code aria-label}, {@code title}, {@code alt}, {@code placeholder}, or up to two stable classes), then a
- * short XPath on its text. If none is unique, each is scoped to the nearest ancestor with a unique id and to
+ * element. Candidates are its {@code id}, the id with its tag ({@code input#jobCode}, for an id that elements
+ * of other kinds repeat), {@code name}, {@code data-testid}, a short CSS selector (tag plus {@code aria-label},
+ * {@code title}, {@code alt}, {@code placeholder}, or up to two stable classes), then a short XPath on its text. If none is unique, each is scoped to the nearest ancestor with a unique id and to
  * the open dialog ({@code .modal.show #jobCode}). If still none is unique, the one with the fewest matches is
  * given, with how many it matches and the element's position among them.
+ * <p>
+ * The text of a container (a row, a menu) is its children's run together and changes when any of them does, so
+ * it is never a candidate. A table row is found by one button, link or cell in it instead
+ * ({@code //tr[.//button[normalize-space()='C104312']]}); another container may get no suggestion at all.
  * <p>
  * Matches are counted in the page, by the same rules the {@code By} uses ({@code querySelectorAll},
  * {@code document.evaluate}), and every element's candidates are checked in one script call. Ids and classes
@@ -42,6 +46,11 @@ public class LocatorSuggester {
                 hidden: 1, visible: 1, valid: 1, invalid: 1};
             var SUGGEST_JAVA = {id: 'By.id', name: 'By.name', css: 'By.cssSelector', xpath: 'By.xpath'};
             var SUGGEST_BS = String.fromCharCode(92);
+            // Elements whose text is one label, even when it is split over several children.
+            var SUGGEST_LABELLED = 'button, a, option, summary, label, legend, h1, h2, h3, h4, h5, h6, [role=button], '
+                + '[role=link], [role=option], [role=tab], [role=menuitem], [role=menuitemcheckbox], '
+                + '[role=menuitemradio], [role=heading]';
+            var SUGGEST_ROW_TEXTS = 6;
 
             function suggestUsable(v) {
                 return !!v && v.length <= SUGGEST_MAX && !/[\\n\\r\\t]/.test(v);
@@ -85,11 +94,50 @@ public class LocatorSuggester {
                 }
             }
 
+            // Whether el's text is one label, not the text of several children run together.
+            function suggestOneLabel(el) {
+                if (el.tagName === 'SELECT') return false;
+                var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                var pieces = 0;
+                while (pieces < 2 && walker.nextNode()) {
+                    if (walker.currentNode.nodeValue.trim()) pieces++;
+                }
+                return pieces < 2 || (el.matches(SUGGEST_LABELLED)
+                    && !el.querySelector(SUGGEST_LABELLED + ', select, textarea, ul, ol, table'));
+            }
+
+            // The XPath condition that finds el by its text, or null if its text makes no good locator.
+            function suggestTextTest(el) {
+                // XPath's normalize-space() doesn't treat &nbsp; as a space, so text holding one is left out.
+                var raw = el.textContent || '';
+                var text = raw.replace(/[ \\t\\r\\n]+/g, ' ').trim();
+                if (!text || text.length > SUGGEST_MAX || raw.indexOf('\\u00a0') >= 0 || !suggestOneLabel(el)) return null;
+                return '[normalize-space()=' + suggestXpathQuote(text) + ']';
+            }
+
+            // A table row by the text of one thing in it: its buttons and links first, then its cells.
+            function suggestRowCandidates(row) {
+                var out = [];
+                function add(els, axis) {
+                    for (var i = 0; i < els.length && out.length < SUGGEST_ROW_TEXTS; i++) {
+                        if (els[i].closest('tr') !== row) continue;
+                        var test = suggestTextTest(els[i]);
+                        if (test) out.push({type: 'xpath', value: '//tr[' + axis + els[i].tagName.toLowerCase() + test + ']'});
+                    }
+                }
+                add(row.querySelectorAll('button, a'), './/');
+                add(row.cells, '');
+                return out;
+            }
+
             function suggestCandidates(el) {
                 var tag = el.tagName.toLowerCase();
                 var out = [];
                 var id = el.getAttribute('id');
-                if (suggestStable(id)) out.push({type: 'id', value: id, css: '[id=' + suggestCssQuote(id) + ']'});
+                if (suggestStable(id)) {
+                    out.push({type: 'id', value: id, css: '[id=' + suggestCssQuote(id) + ']'});
+                    out.push({type: 'css', value: tag + '#' + CSS.escape(id)});
+                }
                 var name = el.getAttribute('name');
                 if (suggestUsable(name)) out.push({type: 'name', value: name, css: '[name=' + suggestCssQuote(name) + ']'});
                 var testId = el.getAttribute('data-testid');
@@ -107,12 +155,9 @@ public class LocatorSuggester {
                     if (suggestStable(cls) && !SUGGEST_STATE_CLASSES[cls]) classes.push('.' + CSS.escape(cls));
                 }
                 if (classes.length) out.push({type: 'css', value: tag + classes.join('')});
-                // XPath's normalize-space() doesn't treat &nbsp; as a space, so text holding one is left out.
-                var raw = el.textContent || '';
-                var text = raw.replace(/[ \\t\\r\\n]+/g, ' ').trim();
-                if (text && text.length <= SUGGEST_MAX && raw.indexOf('\\u00a0') < 0) {
-                    out.push({type: 'xpath', value: '//' + tag + '[normalize-space()=' + suggestXpathQuote(text) + ']'});
-                }
+                var test = suggestTextTest(el);
+                if (test) out.push({type: 'xpath', value: '//' + tag + test});
+                else if (tag === 'tr') out = out.concat(suggestRowCandidates(el));
                 return out;
             }
 
@@ -203,7 +248,7 @@ public class LocatorSuggester {
 
     /**
      * @return one suggestion per element, in order; {@code null} for an element no candidate finds (e.g. one in
-     * a shadow root, or with no id, name, attributes, stable classes or short text)
+     * a shadow root, or with no id, name, attributes, stable classes or short text of its own)
      */
     public List<Suggestion> suggest(List<WebElement> elements) {
         if (elements.isEmpty()) {
