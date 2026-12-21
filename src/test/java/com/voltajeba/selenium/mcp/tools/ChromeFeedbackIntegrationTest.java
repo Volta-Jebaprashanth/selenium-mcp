@@ -6,6 +6,7 @@ import com.voltajeba.selenium.mcp.webdriver.BrowserOptions;
 import com.voltajeba.selenium.mcp.webdriver.FeedbackObserver.Message;
 import com.voltajeba.selenium.mcp.webdriver.FeedbackObserver.StepFeedback;
 import com.voltajeba.selenium.mcp.webdriver.Tools;
+import com.voltajeba.selenium.mcp.webdriver.WaitRecord;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +45,10 @@ class ChromeFeedbackIntegrationTest {
               .wrap.show { visibility: visible; }
               #faded { opacity: 0; transition: opacity 200ms, visibility 200ms 150ms; }
               #faded.show { opacity: 1; }
+              .over { position: fixed; z-index: 10; background: #ffd; }
+              #corner { position: fixed; right: 0; bottom: 0; width: 200px; height: 100px; }
+              #corner button, #corner img { position: absolute; width: 40px; height: 20px; }
+              .modal.show { position: fixed; left: 0; bottom: 0; width: 300px; height: 100px; }
             </style>
             <script>
               function toast(text, millis, role) {
@@ -57,6 +62,14 @@ class ChromeFeedbackIntegrationTest {
                 var region = document.getElementById('region');
                 region.innerHTML = html;
                 setTimeout(function () { region.innerHTML = ''; if (text) toast(text, 0); }, millis);
+              }
+              function cover(style, millis, role) {
+                var d = document.createElement('div');
+                d.className = 'notification over';
+                d.style.cssText = style;
+                d.innerHTML = '<div role="' + (role || 'alert') + '">Saved over <button>Undo</button></div>';
+                document.body.appendChild(d);
+                if (millis) setTimeout(function () { d.remove(); }, millis);
               }
               function reveal(id, millis) {
                 var w = document.getElementById(id);
@@ -79,6 +92,19 @@ class ChromeFeedbackIntegrationTest {
               <button id="spinSave" onclick="spin('<div class=spinner-border role=status><span>Fetching</span></div>', 200, 'Saved Successfully')">Spin save</button>
               <button id="reuse" onclick="var l = document.getElementById('live'); l.textContent = 'Please wait'; setTimeout(function () { l.textContent = 'Batch saved'; }, 200)">Reuse</button>
               <button id="progress" onclick="spin('<div role=alert>Saved<div role=progressbar class=loader></div></div>', 5000)">Progress</button>
+              <button id="cover" onclick="cover('right:0;bottom:0;width:200px;height:100px', 1500)">Cover</button>
+              <button id="coverLater" onclick="setTimeout(function () { cover('right:0;bottom:0;width:200px;height:100px'); }, 300)">Cover later</button>
+              <button id="coverNone" onclick="cover('right:0;top:40%;width:80px;height:30px')">Cover none</button>
+              <button id="coverThrough" onclick="cover('right:0;bottom:0;width:200px;height:100px;pointer-events:none')">Through</button>
+              <button id="coverModal" onclick="document.getElementById('dialog').classList.add('show'); cover('left:0;right:0;bottom:0;height:100px')">Cover modal</button>
+              <div id="corner">
+                <button id="close" style="left:10px;top:40px"><i id="icon" title="Close">x</i></button>
+                <img id="add" title="Add New" alt="" style="left:60px;top:40px" src="data:,">
+                <button id="off" disabled style="left:110px;top:40px">Off</button>
+                <button id="clear" style="left:10px;top:-60px">Clear</button>
+              </div>
+              <div class="modal" id="dialog" style="display:none"><button id="add">Ok</button></div>
+              <style>#dialog.show { display: block !important; }</style>
               <div id="region"></div>
               <div id="live" aria-live="polite"></div>
               <div class="alert" id="old">Read-only mode</div>
@@ -304,6 +330,64 @@ class ChromeFeedbackIntegrationTest {
                     + "\"Saved Successfully\")"), saved);
             assertFalse(saved.contains("invisibilityOfElementLocated"), saved);
         }
+    }
+
+    @Test
+    void aToastOverAButtonNamesItInTheResultAndTheReport() {
+        tools.clearWaitRecords();
+
+        String result = new BrowserTools(sessions).click("id", "cover", null, null, null);
+
+        assertTrue(result.contains("covers By.id(\"close\"), By.cssSelector(\"img#add\"). "),
+                "not its own Undo, the disabled button, the icon in #close or #clear above it: " + result);
+        assertTrue(result.contains("Waits.clickable(driver, <locator>)"), result);
+
+        // gone by now, as in a slow session; the click has nothing to report, but the report still does
+        new WebDriverWait(tools.getDriver(), Duration.ofSeconds(5))
+                .until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector(".over")));
+        tools.click(By.id("close"));
+        String report = AutoWaitMessages.report(tools);
+        assertTrue(report.contains("click By.id: cover - left div \"Saved over Undo\" on top of By.id(\"close\"), "
+                + "By.cssSelector(\"img#add\") -> Waits.clickable(driver, <locator>) before clicking one of them"), report);
+    }
+
+    @Test
+    void aToastThatCoversAButtonAfterTheStepReturnedIsPutDownToThatStep() {
+        for (AutoWaitSettings settings : List.of(AutoWaitSettings.NONE, settings(100))) {
+            tools.setAutoWait(settings);
+            tools.navigateTo(baseUrl + "/");
+            tools.clearWaitRecords();
+            tools.click(By.id("coverLater"));
+            new WebDriverWait(tools.getDriver(), Duration.ofSeconds(5))
+                    .until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".over")));
+
+            tools.click(By.id("nothing"));
+
+            assertTrue(only(tools.consumeStepFeedback().afterPrevious()).coversControls());
+            List<WaitRecord> covering = tools.getWaitRecords().stream().filter(WaitRecord::leavesControlsCovered).toList();
+            assertEquals(1, covering.size(), covering.toString());
+            assertEquals("click By.id: coverLater", covering.getFirst().action());
+        }
+    }
+
+    @Test
+    void aToastThatCoversNoControlOrLetsClicksThroughSaysNothingAboutIt() {
+        for (String id : List.of("coverNone", "coverThrough")) {
+            tools.clearWaitRecords();
+
+            String result = new BrowserTools(sessions).click("id", id, null, null, null);
+
+            assertTrue(result.contains("\"Saved over Undo\""), result);
+            assertFalse(result.contains(" covers "), result);
+            assertTrue(tools.getWaitRecords().isEmpty());
+        }
+    }
+
+    @Test
+    void whileADialogIsOpenOnlyItsControlsAreNamed() {
+        tools.click(By.id("coverModal"));
+
+        assertEquals(List.of("By.cssSelector(\"button#add\")"), only(tools.consumeStepFeedback().during()).covers());
     }
 
     /** A browser of its own, for what is said once per session. */

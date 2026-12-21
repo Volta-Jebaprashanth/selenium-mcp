@@ -27,7 +27,7 @@ Read [AGENTS.md](AGENTS.md) first. Change what the server **reports**, not what 
 
 ## Overview
 
-Items 1–6 are done. Next is item 7.
+Items 1–7 are done. Next is item 8.
 
 | # | Item | Impact | Size | Depends on |
 | --- | --- | --- | --- | --- |
@@ -37,7 +37,7 @@ Items 1–6 are done. Next is item 7.
 | 4 | Better `by` suggestions (done, confirm in the next benchmark) | High | S | – |
 | 5 | Wait report: late effects (done, confirm in the next benchmark) | High | XS (A), M (B) | – |
 | 6 | Say how long an explicit wait took (done, confirm in the next benchmark) | Medium | XS | – |
-| 7 | Say which controls a visible toast covers | Medium | M | 1, 2 |
+| 7 | Say which controls a visible toast covers (done, confirm in the next benchmark) | Medium | M | 1, 2 |
 | 8 | Report fields the app filled in | Medium | M | – |
 | 9 | Report server and browser versions | Low | XS | – |
 
@@ -73,11 +73,11 @@ Items 1–6 are done. Next is item 7.
   - The suggested timeout is twice the wait, rounded up to 5 s and at least 10 s. Time before the call isn't counted, and the result says so.
   - [ ] Confirm in the next benchmark that the test's login timeout comes from the measured wait.
 
-- [ ] **7. Say which controls a visible toast covers.** *(S#32, S#34)*
-  - **Problem:** the toast covered the close button, but it had gone by the time the agent clicked. A test runs faster and would hit it. The wait report doesn't mention it.
-  - **Fix:** when a message is still shown as a step ends, check which visible controls have their centre under it, and add: "it covers `#close-button`; use `Waits.clickable` before clicking it". Carry this into the wait report.
-  - **Where:** `webdriver/FeedbackObserver.java`, `feedback-observer.js`, `tools/FeedbackNotes.java`, `tools/AutoWaitMessages.java`. `STATE_FN` already gives `coveredBy`.
-  - **Test:** `ChromeFeedbackIntegrationTest` with a toast over a button, and one that covers nothing.
+- [x] **7. Say which controls a visible toast covers.** *(S#32, S#34)*
+  - Fixed in `FeedbackObserver`, `AutoWaiter`, `FeedbackNotes` and `AutoWaitMessages` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages.
+  - It counts the controls `getPageOutline` would list, so icon buttons are included. The wait report puts it under the step that showed the toast, also with no wait strategy.
+  - A toast that appears after the last action, with no action following, isn't seen by the wait report.
+  - [ ] Confirm in the next benchmark that saving a batch reports the toast over `#close-button`.
 
 - [ ] **8. Report fields the app filled in during a step.** *(S#22, S#24, S#30)*
   - **Problem:** the app generated the batch number when the prefix field lost focus. No result said so, and it took a screenshot and an extra read to find out. The test needs a wait for that value.

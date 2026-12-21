@@ -17,6 +17,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
@@ -28,6 +29,8 @@ class FeedbackObserverTest {
 
     private final List<String> scripts = new ArrayList<>();
     private final Deque<Object> reports = new ArrayDeque<>();
+    /** What the covers script answers. */
+    private Object covers;
     private boolean alertOpen;
 
     private final WebDriver driver = mock(WebDriver.class, withSettings()
@@ -53,6 +56,9 @@ class FeedbackObserverTest {
                 if (script.contains("f.take()")) {
                     Object next = reports.isEmpty() ? report() : reports.poll();
                     return next == NO_OBSERVER ? null : next;
+                }
+                if (script.contains("coveringMessage")) {
+                    return covers;
                 }
                 return script.contains("t.mark()") ? Boolean.TRUE : null;
             }));
@@ -87,6 +93,56 @@ class FeedbackObserverTest {
         assertEquals(300, during.shownMillis());
         assertTrue(feedback.checked());
         assertNull(waiter.consumeFeedback(), "handed over once");
+    }
+
+    private static Map<String, Object> covered(String... controls) {
+        return Map.of("controls", List.of(controls), "more", 0L);
+    }
+
+    @Test
+    void thePageIsAskedWhatAMessageCoversOnlyWhileOneIsShown() {
+        reports.add(report());
+        reports.add(report(message("Saved", 10, 300L)));
+
+        waiter.run("click By.id: save", () -> { });
+
+        assertTrue(scripts.stream().noneMatch(s -> s.contains("coveringMessage")));
+        assertTrue(waiter.records().isEmpty());
+    }
+
+    @Test
+    void aMessageLeftOnTopOfAControlIsRecordedWithTheStepThatShowedIt() {
+        waiter.run("click By.id: save", () -> { });
+        covers = List.of(covered("By.id(\"close\")"));
+        reports.add(report(message("Saved", 350, -1L)));
+
+        waiter.run("click By.id: next", () -> { });
+
+        assertEquals(List.of("By.id(\"close\")"), waiter.consumeFeedback().afterPrevious().getFirst().covers());
+        assertEquals(1, waiter.records().size(), "the second step showed nothing");
+        WaitRecord record = waiter.records().getFirst();
+        assertEquals("click By.id: save", record.action());
+        assertEquals("Saved", record.coveringMessages().getFirst().text());
+        assertTrue(record.needsWait());
+        assertFalse(record.needsClickableWait(), "the step's own target wasn't covered");
+        assertNull(waiter.lastRecord(), "the last step has no record");
+    }
+
+    @Test
+    void aFailedStepsMessageIsNotPutDownToAnotherStep() {
+        waiter.run("click By.id: open", () -> { });
+        covers = List.of(covered("By.id(\"close\")"));
+        reports.add(report());
+        reports.add(report(message("Failed", 10, -1L)));
+        assertThrows(IllegalStateException.class, () -> waiter.run("click By.id: save", () -> {
+            throw new IllegalStateException("no such element");
+        }));
+        assertTrue(waiter.consumeFeedback().during().getFirst().coversControls(), "still reported with the failure");
+
+        reports.add(report(message("Failed again", 10, -1L)));
+        waiter.run("click By.id: next", () -> { });
+
+        assertTrue(waiter.records().isEmpty(), waiter.records().toString());
     }
 
     @Test

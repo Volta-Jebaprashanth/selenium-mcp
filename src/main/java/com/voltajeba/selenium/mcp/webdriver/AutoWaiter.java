@@ -41,8 +41,10 @@ import java.util.function.Supplier;
  * generated test has to make too.
  * <p>
  * Around every action it also hands the page to a {@link FeedbackObserver}, if it has one, which reports the
- * toasts and alerts the action showed. Neither runs a page script while a JavaScript alert is open, before or
- * after the action: the browser would dismiss the alert, which a plain Selenium test wouldn't do.
+ * toasts and alerts the action showed. One still on top of a control is added to the record of the step that
+ * showed it, under every strategy, because a test that clicks there sooner has to wait it out. Neither runs a
+ * page script while a JavaScript alert is open, before or after the action: the browser would dismiss the
+ * alert, which a plain Selenium test wouldn't do.
  * <p>
  * It also reads the URL before and after each action that succeeds (after the settle, when there is one), and
  * records a {@link UrlChange} when they differ, so the agent can turn a route change into a {@code urlContains}
@@ -197,6 +199,10 @@ public class AutoWaiter {
                     feedback.skipStep(current, previous);
                 } else {
                     feedback.beforeStep(current, previous);
+                    // a failed step isn't counted in steps, and has no record of its own
+                    if (previous.number() == steps) {
+                        recordCovering(previous, feedback.peek().afterPrevious());
+                    }
                 }
             }
             if (!alertBefore) {
@@ -240,9 +246,34 @@ public class AutoWaiter {
         try {
             if (!(alertAfter != null ? alertAfter : alertOpen())) {
                 feedback.afterStep();
+                FeedbackObserver.StepFeedback seen = feedback.peek();
+                if (current.number() == steps && seen != null) {
+                    recordCovering(current, seen.during());
+                }
             }
         } catch (RuntimeException ignored) {
             // reporting must never replace the action's own outcome
+        }
+    }
+
+    /**
+     * Adds the messages that cover a control to the record of {@code step}, the last one that succeeded, giving
+     * it a record if it has none.
+     */
+    private void recordCovering(Step step, List<FeedbackObserver.Message> messages) {
+        List<FeedbackObserver.Message> covering =
+                messages.stream().filter(FeedbackObserver.Message::coversControls).toList();
+        if (covering.isEmpty() || step.number() == 0) {
+            return;
+        }
+        if (records.isEmpty() || records.getLast().step() != step.number()) {
+            add(WaitRecord.untracked(step.number(), step.action()));
+        }
+        WaitRecord before = records.getLast();
+        WaitRecord updated = before.withCoveringMessages(covering);
+        records.set(records.size() - 1, updated);
+        if (last == before) {
+            last = updated;
         }
     }
 
@@ -550,6 +581,10 @@ public class AutoWaiter {
 
     private void record(WaitRecord record) {
         last = record;
+        add(record);
+    }
+
+    private void add(WaitRecord record) {
         records.add(record);
         if (records.size() > MAX_RECORDS) {
             records.removeFirst();

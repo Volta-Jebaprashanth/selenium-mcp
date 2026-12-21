@@ -26,6 +26,9 @@ import java.util.Map;
  * {@code Page.addScriptToEvaluateOnNewDocument}, so it sees messages shown during a page load; elsewhere it
  * is installed on the page before the next action, and sees only what appears after that.
  * <p>
+ * For a message still shown when it is handed over, a second script names the controls it covers, since a test
+ * runs faster than an agent and can click one before the message has gone. It runs only when there is one.
+ * <p>
  * This is reporting only. It is kept out of {@code wait-tracker.js} and {@link ClickabilityChecker#STATE_FN},
  * which ship in the generated {@code Waits} helper, and nothing here makes an action wait. It never runs a
  * script while a JavaScript alert is open: the browser would dismiss the alert ({@link AutoWaiter} checks).
@@ -76,6 +79,60 @@ public class FeedbackObserver {
     private static final String TAKE_JS =
             "var f = window.__seleniumMcpFeedback; return f ? f.take() : null;";
 
+    static final int MAX_COVERED = 5;
+
+    /**
+     * For each message the last {@code take()} handed over: the controls whose centre is under it, as
+     * {@code {controls: [...], more: n}}. A message's box can be a wider feedback element around it (a padded
+     * {@code .notification} holding the {@code [role=alert]}). Controls behind an open dialog are left out,
+     * since the test can't reach them anyway. Nothing is scrolled.
+     */
+    private static final String COVERS_JS = "var FEEDBACK_SELECTOR = " + AutoWaiter.jsString(SELECTOR) + ";\n"
+            + ClickabilityChecker.STATE_FN + ModalScope.MODAL_FN + LocatorSuggester.SUGGEST_FN + PageOutliner.KIND_FN + """
+            var observer = window.__seleniumMcpFeedback, max = arguments[0];
+            var taken = observer && observer.taken;
+            if (!taken) return null;
+            observer.taken = [];
+            var out = taken.map(function () { return {controls: [], more: 0}; });
+            var modal = findOpenModal();
+            // a toast with role=alertdialog is the message itself, not a dialog the test works in
+            if (modal && taken.some(function (m) { return m && m.contains(modal); })) modal = null;
+
+            function coveringMessage(el) {
+                var r = el.getBoundingClientRect();
+                var hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                if (!hit) return -1;
+                var box = hit.closest(FEEDBACK_SELECTOR);
+                if (!box || box.contains(el)) return -1;
+                for (var i = 0; i < taken.length; i++) {
+                    if (taken[i] && (taken[i].contains(hit) || box.contains(taken[i]))) return i;
+                }
+                return -1;
+            }
+
+            var all = document.body ? document.body.querySelectorAll('*') : [];
+            var control = null;
+            for (var i = 0; i < all.length; i++) {
+                var el = all[i];
+                // an icon inside a button or link is the same thing to click
+                if (control && control.contains(el)) continue;
+                var tag = el.tagName.toUpperCase();
+                var kind = itemKind(el, tag);
+                if (!kind || kind === 'iframe') continue;
+                if (tag === 'BUTTON' || tag === 'A') control = el;
+                if (modalPosition(el, modal) === 'behind' || !interactState(el, false).coveredBy) continue;
+                var at = coveringMessage(el);
+                if (at < 0) continue;
+                if (out[at].controls.length >= max) {
+                    out[at].more++;
+                    continue;
+                }
+                var s = suggestLocator(el, modal);
+                out[at].controls.push(s && s.index === 0 ? s.by : shortDescription(el));
+            }
+            return out;
+            """;
+
     private final WebDriver driver;
     private boolean registered;
     private String initScriptId;
@@ -98,9 +155,32 @@ public class FeedbackObserver {
      * @param firstLine   the start of its first line of text, for a {@code textToBePresentInElement} check
      * @param afterMillis when it appeared: after the step started, or after the previous step returned
      * @param shownMillis how long it was shown before it went, or -1 if it was still shown
+     * @param covers      for one still shown, up to {@value #MAX_COVERED} controls whose centre is under it: the
+     *                    Java {@code By} for each, or {@code tag#id.class} when no short locator finds it
+     * @param moreCovered how many more it covers
      */
     public record Message(Kind kind, String element, String css, String text, String firstLine,
-                          long afterMillis, long shownMillis) {
+                          long afterMillis, long shownMillis, List<String> covers, int moreCovered) {
+
+        public Message {
+            covers = List.copyOf(covers);
+        }
+
+        /**
+         * A message that covers no control.
+         */
+        public Message(Kind kind, String element, String css, String text, String firstLine,
+                       long afterMillis, long shownMillis) {
+            this(kind, element, css, text, firstLine, afterMillis, shownMillis, List.of(), 0);
+        }
+
+        Message covering(List<String> controls, int more) {
+            return new Message(kind, element, css, text, firstLine, afterMillis, shownMillis, controls, more);
+        }
+
+        public boolean coversControls() {
+            return !covers.isEmpty();
+        }
 
         public boolean isLoading() {
             return kind == Kind.LOADING;
@@ -150,7 +230,7 @@ public class FeedbackObserver {
         if (taken == null) {
             install();
         } else {
-            before.addAll(messagesOf(taken));
+            before.addAll(withCovers(messagesOf(taken)));
             dropped = intOf(taken.get("dropped"));
         }
         last = new StepFeedback(step.number(), previous, before, List.of(), dropped, false);
@@ -169,7 +249,7 @@ public class FeedbackObserver {
             install();
             return;
         }
-        last = new StepFeedback(last.step(), last.previous(), last.afterPrevious(), messagesOf(taken),
+        last = new StepFeedback(last.step(), last.previous(), last.afterPrevious(), withCovers(messagesOf(taken)),
                 last.dropped() + intOf(taken.get("dropped")), true);
     }
 
@@ -179,6 +259,13 @@ public class FeedbackObserver {
      */
     void skipStep(AutoWaiter.Step step, AutoWaiter.Step previous) {
         last = new StepFeedback(step.number(), previous, List.of(), List.of(), 0, false);
+    }
+
+    /**
+     * @return what the last action saw so far, leaving it for {@link #consume()}; {@code null} if there is none
+     */
+    StepFeedback peek() {
+        return last;
     }
 
     /**
@@ -231,6 +318,34 @@ public class FeedbackObserver {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /**
+     * Adds the controls each message covers. Asks the page only when a message is still shown.
+     */
+    private List<Message> withCovers(List<Message> messages) {
+        if (messages.stream().noneMatch(Message::stillShown)) {
+            return messages;
+        }
+        Object result;
+        try {
+            result = ((JavascriptExecutor) driver).executeScript(COVERS_JS, MAX_COVERED);
+        } catch (RuntimeException e) {
+            return messages;
+        }
+        if (!(result instanceof List<?> covers) || covers.size() != messages.size()) {
+            return messages;
+        }
+        List<Message> out = new ArrayList<>();
+        for (int i = 0; i < messages.size(); i++) {
+            Message message = messages.get(i);
+            if (covers.get(i) instanceof Map<?, ?> m && m.get("controls") instanceof List<?> controls
+                    && !controls.isEmpty()) {
+                message = message.covering(controls.stream().map(String::valueOf).toList(), intOf(m.get("more")));
+            }
+            out.add(message);
+        }
+        return out;
     }
 
     private void install() {

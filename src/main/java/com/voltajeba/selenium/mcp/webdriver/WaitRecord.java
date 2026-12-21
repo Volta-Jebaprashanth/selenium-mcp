@@ -1,6 +1,7 @@
 package com.voltajeba.selenium.mcp.webdriver;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -22,12 +23,15 @@ import java.util.List;
  *                      loaded, so requests made during the load were not seen
  * @param lateRequests  requests that started after the step returned, oldest first; known only once the next
  *                      action starts or the wait report is built, and empty until then
+ * @param coveringMessages toasts and other messages the action showed that were still on top of a control when
+ *                      it returned, or when the next action started
  */
 public record WaitRecord(int step, String action, String coveredBy, Duration coveredFor,
                          int requests, int animations,
                          Duration networkWaited, boolean networkTimedOut, int pending, List<String> pendingUrls,
                          Duration animationWaited, boolean animationTimedOut,
-                         boolean trackerLate, List<LateRequest> lateRequests) {
+                         boolean trackerLate, List<LateRequest> lateRequests,
+                         List<FeedbackObserver.Message> coveringMessages) {
 
     /**
      * A request that started after the step had returned, such as search-as-you-type sending its query once
@@ -42,6 +46,18 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
     public WaitRecord {
         pendingUrls = pendingUrls == null ? List.of() : List.copyOf(pendingUrls);
         lateRequests = lateRequests == null ? List.of() : List.copyOf(lateRequests);
+        coveringMessages = coveringMessages == null ? List.of() : List.copyOf(coveringMessages);
+    }
+
+    /**
+     * A step that left no message on top of a control.
+     */
+    public WaitRecord(int step, String action, String coveredBy, Duration coveredFor, int requests, int animations,
+                      Duration networkWaited, boolean networkTimedOut, int pending, List<String> pendingUrls,
+                      Duration animationWaited, boolean animationTimedOut, boolean trackerLate,
+                      List<LateRequest> lateRequests) {
+        this(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut, pending,
+                pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, List.of());
     }
 
     /**
@@ -56,7 +72,22 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
 
     WaitRecord withLateRequests(List<LateRequest> late) {
         return new WaitRecord(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut,
-                pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, late);
+                pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, late, coveringMessages);
+    }
+
+    /**
+     * A step nothing was tracked for and that waited for nothing.
+     */
+    static WaitRecord untracked(int step, String action) {
+        return new WaitRecord(step, action, null, Duration.ZERO, -1, -1,
+                Duration.ZERO, false, 0, List.of(), Duration.ZERO, false, false);
+    }
+
+    WaitRecord withCoveringMessages(List<FeedbackObserver.Message> more) {
+        List<FeedbackObserver.Message> all = new ArrayList<>(coveringMessages);
+        all.addAll(more);
+        return new WaitRecord(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut,
+                pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, all);
     }
 
     public boolean tracked() {
@@ -83,9 +114,17 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
     }
 
     /**
+     * @return whether the step left a message on top of a control, which a click there has to wait out
+     */
+    public boolean leavesControlsCovered() {
+        return !coveringMessages.isEmpty();
+    }
+
+    /**
      * @return whether the generated test needs a wait at this step
      */
     public boolean needsWait() {
-        return needsClickableWait() || needsNetworkWait() || needsAnimationWait() || needsResultWait();
+        return needsClickableWait() || needsNetworkWait() || needsAnimationWait() || needsResultWait()
+                || leavesControlsCovered();
     }
 }

@@ -23,6 +23,9 @@ import java.util.stream.Stream;
  * appeared after the previous step returned is attributed to that step: under {@code AutoWaitSettings.NONE}
  * the step returns before the response that shows the toast, so it only turns up at the next action.
  * <p>
+ * A message still on top of a control is named with that control, and {@code Waits.clickable} for the click: by
+ * the time the agent clicks there it has usually gone, but a test gets there sooner.
+ * <p>
  * A loading indicator gets the opposite advice: never wait for it to appear, since it can be gone before the
  * wait starts. That is said once per session. From then on, one that came and went during a step is left out;
  * one still shown when the step ended, or that started after the previous step returned, is still reported,
@@ -83,6 +86,10 @@ final class FeedbackNotes {
         if (feedback.dropped() > 0) {
             parts.add(feedback.dropped() + " more message(s) not listed.");
         }
+        Stream.concat(feedback.afterPrevious().stream(), during.stream())
+                .filter(Message::coversControls)
+                .limit(MAX_LISTED)
+                .forEach(m -> parts.add(coverAdvice(m)));
         Message message = firstOf(feedback, false);
         if (message != null) {
             parts.add(advice(message));
@@ -134,6 +141,35 @@ final class FeedbackNotes {
         return "To check it, right after the step that caused it: new WebDriverWait(driver, Duration.ofSeconds("
                 + timeoutSeconds(m) + ")).until(" + condition + "); It is transient" + shown + ", so make a lasting "
                 + "result (the saved row, a now-disabled field) the main assertion.";
+    }
+
+    /**
+     * @return which controls {@code m} was on top of, and how the test clicks one of them
+     */
+    static String coverAdvice(Message m) {
+        return m.element() + " covers " + coveredControls(m) + ". A test gets there sooner than this session, and a "
+                + "click while it is covered can fail with ElementClickInterceptedException, so before clicking "
+                + (coversOne(m) ? "it" : "one of them") + ": " + clickableWait(m) + ";";
+    }
+
+    /**
+     * @return e.g. {@code By.id("close"), By.id("next") and 2 more control(s)}
+     */
+    static String coveredControls(Message m) {
+        String listed = String.join(", ", m.covers());
+        return m.moreCovered() == 0 ? listed : listed + " and " + m.moreCovered() + " more control(s)";
+    }
+
+    static boolean coversOne(Message m) {
+        return m.covers().size() + m.moreCovered() == 1;
+    }
+
+    /**
+     * @return the {@code Waits.clickable} call, with the control's locator when there is just one and it has one
+     */
+    static String clickableWait(Message m) {
+        String only = coversOne(m) ? m.covers().getFirst() : "";
+        return "Waits.clickable(driver, " + (only.startsWith("By.") ? only : "<locator>") + ")";
     }
 
     /**

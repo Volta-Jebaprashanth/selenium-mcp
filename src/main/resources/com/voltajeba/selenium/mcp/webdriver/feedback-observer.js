@@ -176,12 +176,15 @@ document.addEventListener('transitionend', onTransitionEnd, true);
 document.addEventListener('animationend', onTransitionEnd, true);
 
 window.__seleniumMcpFeedback = {
+    // The element of each message the last take() handed over, or null for one that had gone, so
+    // FeedbackObserver can ask what those still shown cover.
+    taken: [],
     // Hands over what appeared since the last call, with times relative to that call, and starts afresh.
     take: function () {
         var now = Date.now();
         recheckHidden();
         checkGone(now);
-        var messages = [];
+        var messages = [], elements = [];
         for (var i = 0; i < pending.length; i++) {
             var p = pending[i];
             // a live region can be marked busy only while it is filled in
@@ -195,8 +198,10 @@ window.__seleniumMcpFeedback = {
                 afterMillis: Math.max(0, p.at - mark),
                 shownMillis: p.goneAt ? p.goneAt - p.at : -1
             });
+            elements.push(p.goneAt ? null : p.el);
         }
         var result = {messages: messages, dropped: dropped};
+        this.taken = elements;
         pending = [];
         dropped = 0;
         mark = now;

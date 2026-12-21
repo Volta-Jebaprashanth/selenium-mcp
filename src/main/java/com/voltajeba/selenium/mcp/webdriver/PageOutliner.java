@@ -29,8 +29,49 @@ import java.util.Map;
  */
 public class PageOutliner {
 
+    /**
+     * Defines {@code itemKind(el, tag)}: what kind of control {@code el} is ({@code "button"}, {@code "link"},
+     * {@code "img"}...), or null if a test wouldn't act on it. {@code tag} is its upper-case tag name. Needs
+     * {@link ClickabilityChecker#STATE_FN}; shared with {@link FeedbackObserver}, so the controls it says a
+     * message covers are the ones an outline lists.
+     */
+    static final String KIND_FN = """
+            var OUTLINE_ROLES = {button: 1, link: 1, menuitem: 1, menuitemcheckbox: 1, menuitemradio: 1, tab: 1,
+                option: 1, checkbox: 1, radio: 1, 'switch': 1, combobox: 1, textbox: 1, searchbox: 1, slider: 1,
+                spinbutton: 1, treeitem: 1};
+
+            function itemKind(el, tag) {
+                var role = el.getAttribute('role');
+                if (tag === 'INPUT') {
+                    var t = (el.getAttribute('type') || 'text').toLowerCase();
+                    if (t === 'hidden') return null;
+                    if (/^(button|submit|reset|image)$/.test(t)) return 'button';
+                    if (t === 'checkbox' || t === 'radio') return t;
+                    return t === 'text' ? 'input' : 'input[type=' + t + ']';
+                }
+                if (tag === 'BUTTON') return 'button';
+                if (tag === 'SELECT') return 'select';
+                if (tag === 'TEXTAREA') return 'textarea';
+                if (tag === 'IFRAME' || tag === 'FRAME') return 'iframe';
+                if (role && OUTLINE_ROLES[role]) return role;
+                if (tag === 'A' && el.hasAttribute('href')) return 'link';
+                if (tag === 'SUMMARY') return 'summary';
+                if (el.isContentEditable && !(el.parentElement && el.parentElement.isContentEditable)) return 'editable';
+                if (tag === 'IMG' || tag === 'SVG') {
+                    var named = el.id || el.getAttribute('title') || el.getAttribute('alt')
+                        || el.getAttribute('aria-label') || (tag === 'SVG' && el.querySelector('title'));
+                    return named ? tag.toLowerCase() : null;
+                }
+                if (isInteractive(el)) return tag.toLowerCase();
+                // cursor is inherited, so the title check comes first and keeps getComputedStyle rare.
+                if ((tag === 'I' || tag === 'SPAN') && (el.getAttribute('title') || el.getAttribute('aria-label'))
+                    && window.getComputedStyle(el).cursor === 'pointer') return 'icon';
+                return null;
+            }
+            """;
+
     private static final String OUTLINE_JS = ClickabilityChecker.STATE_FN + ModalScope.MODAL_FN
-            + LocatorSuggester.SUGGEST_FN + """
+            + LocatorSuggester.SUGGEST_FN + KIND_FN + """
             // arguments[0]: the element to outline, or null for the page (the open dialog, if there is one).
             var root = arguments[0];
             var limit = arguments[1];
@@ -39,9 +80,6 @@ public class PageOutliner {
             if (!root) root = modalOnly ? openModal : document.body;
 
             var OUTLINE_SKIP = {SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1, HEAD: 1, OPTION: 1, DATALIST: 1};
-            var OUTLINE_ROLES = {button: 1, link: 1, menuitem: 1, menuitemcheckbox: 1, menuitemradio: 1, tab: 1,
-                option: 1, checkbox: 1, radio: 1, 'switch': 1, combobox: 1, textbox: 1, searchbox: 1, slider: 1,
-                spinbutton: 1, treeitem: 1};
             var GROUP_TAGS = {NAV: 'nav', HEADER: 'header', MAIN: 'main', FOOTER: 'footer', ASIDE: 'aside',
                 FORM: 'form', FIELDSET: 'fieldset', TABLE: 'table', DIALOG: 'dialog'};
             var GROUP_ROLES = {navigation: 'nav', banner: 'header', main: 'main', contentinfo: 'footer',
@@ -88,35 +126,6 @@ public class PageOutliner {
 
             function isField(tag) {
                 return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-            }
-
-            function itemKind(el, tag) {
-                var role = el.getAttribute('role');
-                if (tag === 'INPUT') {
-                    var t = (el.getAttribute('type') || 'text').toLowerCase();
-                    if (t === 'hidden') return null;
-                    if (/^(button|submit|reset|image)$/.test(t)) return 'button';
-                    if (t === 'checkbox' || t === 'radio') return t;
-                    return t === 'text' ? 'input' : 'input[type=' + t + ']';
-                }
-                if (tag === 'BUTTON') return 'button';
-                if (tag === 'SELECT') return 'select';
-                if (tag === 'TEXTAREA') return 'textarea';
-                if (tag === 'IFRAME' || tag === 'FRAME') return 'iframe';
-                if (role && OUTLINE_ROLES[role]) return role;
-                if (tag === 'A' && el.hasAttribute('href')) return 'link';
-                if (tag === 'SUMMARY') return 'summary';
-                if (el.isContentEditable && !(el.parentElement && el.parentElement.isContentEditable)) return 'editable';
-                if (tag === 'IMG' || tag === 'SVG') {
-                    var named = el.id || el.getAttribute('title') || el.getAttribute('alt')
-                        || el.getAttribute('aria-label') || (tag === 'SVG' && el.querySelector('title'));
-                    return named ? tag.toLowerCase() : null;
-                }
-                if (isInteractive(el)) return tag.toLowerCase();
-                // cursor is inherited, so the title check comes first and keeps getComputedStyle rare.
-                if ((tag === 'I' || tag === 'SPAN') && (el.getAttribute('title') || el.getAttribute('aria-label'))
-                    && window.getComputedStyle(el).cursor === 'pointer') return 'icon';
-                return null;
             }
 
             function nameOf(el, tag, kind) {

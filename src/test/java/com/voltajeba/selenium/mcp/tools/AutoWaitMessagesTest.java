@@ -5,6 +5,7 @@ import org.openqa.selenium.ElementClickInterceptedException;
 import org.openqa.selenium.NoSuchElementException;
 import org.openqa.selenium.TimeoutException;
 import com.voltajeba.selenium.mcp.webdriver.AutoWaitSettings;
+import com.voltajeba.selenium.mcp.webdriver.FeedbackObserver;
 import com.voltajeba.selenium.mcp.webdriver.Tools;
 import com.voltajeba.selenium.mcp.webdriver.WaitRecord;
 
@@ -199,6 +200,20 @@ class AutoWaitMessagesTest {
                 + "/api/suggest x2 (1.1s after), /rum (3s after) -> Waits.networkIdle can miss them, so wait for "
                 + "their result"), report);
         assertFalse(report.contains("Waits.networkIdle(driver)"), report);
+    }
+
+    @Test
+    void theReportNamesTheControlsAMessageWasLeftOnTopOf() {
+        FeedbackObserver.Message toast = new FeedbackObserver.Message(FeedbackObserver.Kind.MESSAGE, "div.toast", ".toast",
+                "Saved", "Saved", 400, -1, List.of("By.id(\"close\")"), 0);
+        when(tools.getWaitRecords()).thenReturn(List.of(new WaitRecord(1, "click By.id: save", null, Duration.ZERO,
+                0, 0, Duration.ofMillis(500), false, 0, List.of(), Duration.ZERO, false, false, List.of(), List.of(toast))));
+
+        String report = AutoWaitMessages.report(tools);
+
+        assertTrue(report.contains("1 of 1 recorded action(s) need a wait"), report);
+        assertTrue(report.contains(" 1. click By.id: save - left div.toast \"Saved\" on top of By.id(\"close\") -> "
+                + "Waits.clickable(driver, By.id(\"close\")) before clicking it"), report);
     }
 
     @Test

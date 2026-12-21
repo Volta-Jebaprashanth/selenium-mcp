@@ -5,6 +5,7 @@ import org.openqa.selenium.ElementNotInteractableException;
 import org.openqa.selenium.NoSuchElementException;
 import org.openqa.selenium.StaleElementReferenceException;
 import com.voltajeba.selenium.mcp.webdriver.AutoWaitSettings;
+import com.voltajeba.selenium.mcp.webdriver.FeedbackObserver;
 import com.voltajeba.selenium.mcp.webdriver.Tools;
 import com.voltajeba.selenium.mcp.webdriver.WaitRecord;
 
@@ -184,8 +185,8 @@ final class AutoWaitMessages {
             sb.append("Steps not listed set off nothing before they returned. " + DELAYED_REQUESTS);
         }
         if (!tracking) {
-            sb.append("\nRequest and animation tracking is off, so only clicks that had to wait for a covering element "
-                    + "are recorded. Recommended: call setAutoWait with " + RECOMMENDED_SETTINGS + ", then repeat "
+            sb.append("\nRequest and animation tracking is off, so only clicks that had to wait for a covering element, "
+                    + "and messages left on top of a control, are recorded. Recommended: call setAutoWait with " + RECOMMENDED_SETTINGS + ", then repeat "
                     + "the flow to see which steps set off requests or animations.");
         }
         return sb.toString();
@@ -216,6 +217,11 @@ final class AutoWaitMessages {
             needs.add(lateRequests(record) + " -> Waits.networkIdle can miss them, so wait for their result (e.g. the "
                     + "suggestion option) before a step that needs it; if they are background requests, add their URL "
                     + "to setAutoWait's ignoreUrls");
+        }
+        for (FeedbackObserver.Message message : record.coveringMessages()) {
+            needs.add("left " + message.element() + " \"" + message.text() + "\" on top of "
+                    + FeedbackNotes.coveredControls(message) + " -> " + FeedbackNotes.clickableWait(message)
+                    + " before clicking " + (FeedbackNotes.coversOne(message) ? "it" : "one of them"));
         }
         return " " + record.step() + ". " + record.action() + " - " + String.join("; ", needs);
     }

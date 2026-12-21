@@ -64,6 +64,31 @@ class FeedbackNotesTest {
     }
 
     @Test
+    void aMessageOnTopOfAControlSaysWhichAndHowToClickIt() {
+        String note = FeedbackNotes.of(new StepFeedback(5, SAVE, List.of(), List.of(covering(0, "By.id(\"close\")")),
+                0, true), false);
+
+        assertTrue(note.contains("div.Toastify__toast covers By.id(\"close\"). "), note);
+        assertTrue(note.contains("before clicking it: Waits.clickable(driver, By.id(\"close\"));"), note);
+        assertTrue(note.contains("textToBePresentInElementLocated"), "it is still worth checking: " + note);
+    }
+
+    @Test
+    void severalCoveredControlsOrOneWithoutALocatorLeaveTheLocatorOpen() {
+        Message several = covering(2, "By.id(\"close\")", "By.id(\"next\")");
+        assertEquals("By.id(\"close\"), By.id(\"next\") and 2 more control(s)", FeedbackNotes.coveredControls(several));
+        assertTrue(FeedbackNotes.coverAdvice(several).endsWith(
+                "before clicking one of them: Waits.clickable(driver, <locator>);"));
+
+        assertEquals("Waits.clickable(driver, <locator>)", FeedbackNotes.clickableWait(covering(0, "div.icon")));
+    }
+
+    private static Message covering(int more, String... controls) {
+        return new Message(Kind.MESSAGE, "div.Toastify__toast", ".Toastify__toast", "Saved Successfully",
+                "Saved Successfully", 420, -1, List.of(controls), more);
+    }
+
+    @Test
     void longListsAreCutShort() {
         List<Message> many = List.of(toast(1, -1), toast(2, -1), toast(3, -1), toast(4, -1), toast(5, -1));
 
