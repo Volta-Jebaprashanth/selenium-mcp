@@ -6,6 +6,7 @@ import org.openqa.selenium.NoSuchElementException;
 import org.openqa.selenium.StaleElementReferenceException;
 import com.voltajeba.selenium.mcp.webdriver.AutoWaitSettings;
 import com.voltajeba.selenium.mcp.webdriver.FeedbackObserver;
+import com.voltajeba.selenium.mcp.webdriver.FieldObserver;
 import com.voltajeba.selenium.mcp.webdriver.Tools;
 import com.voltajeba.selenium.mcp.webdriver.WaitRecord;
 
@@ -86,11 +87,13 @@ final class AutoWaitMessages {
 
     /**
      * @return a note on what the last action set off and what the generated test needs for it, then how it
-     * changed the URL ({@link UrlNotes}) and the toasts and alerts the page showed around it
+     * changed the URL ({@link UrlNotes}), the fields the page changed ({@link FieldNotes}) and the toasts and
+     * alerts it showed around the action
      * ({@link FeedbackNotes}), or an empty string when there is nothing to say
      */
     static String afterAction(BrowserSessions sessions, Tools tools) {
-        return waitNote(tools) + UrlNotes.forLastStep(tools) + FeedbackNotes.forLastStep(sessions, tools);
+        return waitNote(tools) + UrlNotes.forLastStep(tools) + FieldNotes.forLastStep(tools)
+                + FeedbackNotes.forLastStep(sessions, tools);
     }
 
     private static String waitNote(Tools tools) {
@@ -133,11 +136,11 @@ final class AutoWaitMessages {
     }
 
     /**
-     * @return a hint for failures a missing wait typically causes, then the toasts and alerts the page showed
-     * around the step ({@link FeedbackNotes}) - one may be what covered the target - or an empty string
+     * @return a hint for failures a missing wait typically causes, then the fields the page changed since the
+     * previous step ({@link FieldNotes}) and the toasts and alerts it showed around this one ({@link FeedbackNotes}) - one may be what covered the target - or an empty string
      */
     static String failureHint(BrowserSessions sessions, Tools tools, Exception e) {
-        return waitHint(tools, e) + FeedbackNotes.forLastStep(sessions, tools);
+        return waitHint(tools, e) + FieldNotes.forLastStep(tools) + FeedbackNotes.forLastStep(sessions, tools);
     }
 
     private static String waitHint(Tools tools, Exception e) {
@@ -186,7 +189,7 @@ final class AutoWaitMessages {
         }
         if (!tracking) {
             sb.append("\nRequest and animation tracking is off, so only clicks that had to wait for a covering element, "
-                    + "and messages left on top of a control, are recorded. Recommended: call setAutoWait with " + RECOMMENDED_SETTINGS + ", then repeat "
+                    + "messages left on top of a control, and fields the page itself changed, are recorded. Recommended: call setAutoWait with " + RECOMMENDED_SETTINGS + ", then repeat "
                     + "the flow to see which steps set off requests or animations.");
         }
         return sb.toString();
@@ -222,6 +225,9 @@ final class AutoWaitMessages {
             needs.add("left " + message.element() + " \"" + message.text() + "\" on top of "
                     + FeedbackNotes.coveredControls(message) + " -> " + FeedbackNotes.clickableWait(message)
                     + " before clicking " + (FeedbackNotes.coversOne(message) ? "it" : "one of them"));
+        }
+        for (FieldObserver.Change change : record.fieldChanges()) {
+            needs.add(FieldNotes.reportNeed(change));
         }
         return " " + record.step() + ". " + record.action() + " - " + String.join("; ", needs);
     }

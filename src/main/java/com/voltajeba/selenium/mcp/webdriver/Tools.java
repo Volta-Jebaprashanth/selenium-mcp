@@ -23,7 +23,7 @@ import java.util.Set;
  * {@link AlertHandler}, {@link FrameHandler}, {@link WindowManager}, {@link CookieManager},
  * {@link ScreenshotTaker}, {@link ScriptRunner}, {@link ActionsHelper}, {@link SelectHelper},
  * {@link FileHelper}, {@link NetworkMonitor}, {@link ConsoleLogMonitor}, {@link PageSourceInspector}, {@link PageOutliner},
- * {@link InitScriptManager}, {@link AutoWaiter}, {@link FeedbackObserver})
+ * {@link InitScriptManager}, {@link AutoWaiter}, {@link FeedbackObserver}, {@link FieldObserver})
  * act on the driver for the current session. Any of these can be swapped independently without
  * touching the others.
  * <p>
@@ -287,7 +287,7 @@ public class Tools {
     // -- Element interaction --
 
     public void click(By locator) {
-        requireAutoWaiter().run("click " + locator, () -> requireElementInteractor().click(locator));
+        requireAutoWaiter().runOn("click " + locator, () -> requireElementInteractor().click(locator));
     }
 
     public void click(String locatorType, String locatorValue) {
@@ -308,7 +308,7 @@ public class Tools {
     }
 
     public void sendKeys(By locator, String text, boolean clearFirst) {
-        requireAutoWaiter().run("sendKeys " + locator,
+        requireAutoWaiter().runOn("sendKeys " + locator,
                 () -> requireElementInteractor().sendKeys(locator, text, clearFirst));
     }
 
@@ -582,6 +582,14 @@ public class Tools {
     }
 
     /**
+     * @return the form fields the page itself changed around the last action, or {@code null} before the first.
+     * See {@link FieldObserver}.
+     */
+    public FieldObserver.StepFields getLastFieldChanges() {
+        return requireAutoWaiter().lastFieldChanges();
+    }
+
+    /**
      * @return the last action started (still running, or finished), or {@link AutoWaiter.Step#NONE}
      */
     public AutoWaiter.Step getCurrentStep() {
@@ -764,6 +772,7 @@ public class Tools {
     // -- Script execution / scrolling --
 
     public Object executeScript(String script, Object... args) {
+        requireAutoWaiter().forgetFields();
         return requireScriptRunner().executeScript(script, args);
     }
 
@@ -772,6 +781,7 @@ public class Tools {
      * A {@code null} timeout keeps the session's current setting.
      */
     public Object executeScript(String script, Duration timeout, Object... args) {
+        requireAutoWaiter().forgetFields();
         return requireScriptRunner().executeScript(script, timeout, args);
     }
 
@@ -874,13 +884,13 @@ public class Tools {
     }
 
     public void pressKey(String keyName) {
-        requireAutoWaiter().run("pressKey " + keyName, () -> requireActionsHelper().pressKey(keyName));
+        requireAutoWaiter().runKeys("pressKey " + keyName, () -> requireActionsHelper().pressKey(keyName));
     }
 
     // -- Select dropdowns --
 
     public void selectByVisibleText(By locator, String text) {
-        requireAutoWaiter().run("selectByVisibleText " + locator, () -> requireSelectHelper().selectByVisibleText(locator, text));
+        requireAutoWaiter().runOn("selectByVisibleText " + locator, () -> requireSelectHelper().selectByVisibleText(locator, text));
     }
 
     public void selectByVisibleText(String locatorType, String locatorValue, String text) {
@@ -888,7 +898,7 @@ public class Tools {
     }
 
     public void selectByValue(By locator, String value) {
-        requireAutoWaiter().run("selectByValue " + locator, () -> requireSelectHelper().selectByValue(locator, value));
+        requireAutoWaiter().runOn("selectByValue " + locator, () -> requireSelectHelper().selectByValue(locator, value));
     }
 
     public void selectByValue(String locatorType, String locatorValue, String optionValue) {
@@ -896,7 +906,7 @@ public class Tools {
     }
 
     public void selectByIndex(By locator, int index) {
-        requireAutoWaiter().run("selectByIndex " + locator, () -> requireSelectHelper().selectByIndex(locator, index));
+        requireAutoWaiter().runOn("selectByIndex " + locator, () -> requireSelectHelper().selectByIndex(locator, index));
     }
 
     public void selectByIndex(String locatorType, String locatorValue, int index) {
@@ -904,7 +914,7 @@ public class Tools {
     }
 
     public void deselectAllOptions(By locator) {
-        requireAutoWaiter().run("deselectAllOptions " + locator, () -> requireSelectHelper().deselectAll(locator));
+        requireAutoWaiter().runOn("deselectAllOptions " + locator, () -> requireSelectHelper().deselectAll(locator));
     }
 
     public void deselectAllOptions(String locatorType, String locatorValue) {
@@ -1099,7 +1109,7 @@ public class Tools {
         this.pageSourceInspector = new PageSourceInspector(driver, locators);
         this.pageOutliner = new PageOutliner(driver);
         this.initScriptManager = new InitScriptManager(driver);
-        this.autoWaiter = new AutoWaiter(driver, new FeedbackObserver(driver));
+        this.autoWaiter = new AutoWaiter(driver, new FeedbackObserver(driver), new FieldObserver(driver));
         this.networkMonitor.setStepSource(autoWaiter::currentStep);
     }
 

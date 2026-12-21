@@ -26,8 +26,13 @@ public class ElementInteractor {
         this.clickabilityChecker = clickabilityChecker;
     }
 
-    public void click(By locator) {
-        driver.findElement(locator).click();
+    /**
+     * @return the element clicked
+     */
+    public WebElement click(By locator) {
+        WebElement element = driver.findElement(locator);
+        element.click();
+        return element;
     }
 
     public void click(String locatorType, String locatorValue) {
@@ -42,7 +47,7 @@ public class ElementInteractor {
      * driver versions hold a click themselves while an overlay is on its way out, which a plain Selenium
      * click can't count on elsewhere.
      *
-     * @return what covered the element and for how long, or {@link Covered#NONE} if nothing did
+     * @return what covered the element and for how long, with a {@code null} {@link Covered#by()} if nothing did
      * @throws ElementClickInterceptedException if the element is still covered when the time is up
      */
     public Covered click(By locator, Duration waitWhileCovered) {
@@ -51,8 +56,9 @@ public class ElementInteractor {
         String coveredBy = waitWhileCovered.isZero() ? null : coveredBy(locator);
         while (true) {
             try {
-                driver.findElement(locator).click();
-                return coveredBy == null ? Covered.NONE : new Covered(coveredBy, Duration.ofNanos(System.nanoTime() - start));
+                WebElement element = click(locator);
+                return coveredBy == null ? new Covered(null, Duration.ZERO, element)
+                        : new Covered(coveredBy, Duration.ofNanos(System.nanoTime() - start), element);
             } catch (ElementClickInterceptedException e) {
                 if (coveredBy == null) {
                     coveredBy = "another element";
@@ -71,11 +77,17 @@ public class ElementInteractor {
     }
 
     /**
-     * @param by       a short description of the element on top, e.g. {@code div#overlay.loading}
+     * @param by       a short description of the element on top, e.g. {@code div#overlay.loading}, or {@code null}
+     *                 if there was none
      * @param duration how long the click took to get through
+     * @param element  the element the action was performed on, or {@code null} if it isn't known
      */
-    public record Covered(String by, Duration duration) {
+    public record Covered(String by, Duration duration, WebElement element) {
         public static final Covered NONE = new Covered(null, Duration.ZERO);
+
+        public Covered(String by, Duration duration) {
+            this(by, duration, null);
+        }
     }
 
     private String coveredBy(By locator) {
@@ -92,12 +104,16 @@ public class ElementInteractor {
         sendKeys(locator, text, false);
     }
 
-    public void sendKeys(By locator, String text, boolean clearFirst) {
+    /**
+     * @return the element typed into
+     */
+    public WebElement sendKeys(By locator, String text, boolean clearFirst) {
         WebElement element = driver.findElement(locator);
         if (clearFirst) {
             element.clear();
         }
         element.sendKeys(text);
+        return element;
     }
 
     public void sendKeys(String locatorType, String locatorValue, String text) {

@@ -25,13 +25,16 @@ import java.util.List;
  *                      action starts or the wait report is built, and empty until then
  * @param coveringMessages toasts and other messages the action showed that were still on top of a control when
  *                      it returned, or when the next action started
+ * @param fieldChanges  form fields the page itself filled in, changed or cleared after the action, seen when it
+ *                      returned or when the next action started
  */
 public record WaitRecord(int step, String action, String coveredBy, Duration coveredFor,
                          int requests, int animations,
                          Duration networkWaited, boolean networkTimedOut, int pending, List<String> pendingUrls,
                          Duration animationWaited, boolean animationTimedOut,
                          boolean trackerLate, List<LateRequest> lateRequests,
-                         List<FeedbackObserver.Message> coveringMessages) {
+                         List<FeedbackObserver.Message> coveringMessages,
+                         List<FieldObserver.Change> fieldChanges) {
 
     /**
      * A request that started after the step had returned, such as search-as-you-type sending its query once
@@ -47,17 +50,18 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
         pendingUrls = pendingUrls == null ? List.of() : List.copyOf(pendingUrls);
         lateRequests = lateRequests == null ? List.of() : List.copyOf(lateRequests);
         coveringMessages = coveringMessages == null ? List.of() : List.copyOf(coveringMessages);
+        fieldChanges = fieldChanges == null ? List.of() : List.copyOf(fieldChanges);
     }
 
     /**
-     * A step that left no message on top of a control.
+     * A step that left no message on top of a control, and after which the page changed no field.
      */
     public WaitRecord(int step, String action, String coveredBy, Duration coveredFor, int requests, int animations,
                       Duration networkWaited, boolean networkTimedOut, int pending, List<String> pendingUrls,
                       Duration animationWaited, boolean animationTimedOut, boolean trackerLate,
                       List<LateRequest> lateRequests) {
         this(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut, pending,
-                pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, List.of());
+                pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, List.of(), List.of());
     }
 
     /**
@@ -72,7 +76,8 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
 
     WaitRecord withLateRequests(List<LateRequest> late) {
         return new WaitRecord(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut,
-                pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, late, coveringMessages);
+                pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, late, coveringMessages,
+                fieldChanges);
     }
 
     /**
@@ -87,7 +92,15 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
         List<FeedbackObserver.Message> all = new ArrayList<>(coveringMessages);
         all.addAll(more);
         return new WaitRecord(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut,
-                pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, all);
+                pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, all,
+                fieldChanges);
+    }
+
+    WaitRecord withFieldChanges(List<FieldObserver.Change> more) {
+        List<FieldObserver.Change> all = new ArrayList<>(fieldChanges);
+        all.addAll(more);
+        return new WaitRecord(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut,
+                pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, coveringMessages, all);
     }
 
     public boolean tracked() {
@@ -121,10 +134,17 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
     }
 
     /**
+     * @return whether the page changed a field after the step, which a test that uses its value has to wait for
+     */
+    public boolean changesFields() {
+        return !fieldChanges.isEmpty();
+    }
+
+    /**
      * @return whether the generated test needs a wait at this step
      */
     public boolean needsWait() {
         return needsClickableWait() || needsNetworkWait() || needsAnimationWait() || needsResultWait()
-                || leavesControlsCovered();
+                || leavesControlsCovered() || changesFields();
     }
 }

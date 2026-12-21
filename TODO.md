@@ -27,7 +27,7 @@ Read [AGENTS.md](AGENTS.md) first. Change what the server **reports**, not what 
 
 ## Overview
 
-Items 1–7 are done. Next is item 8.
+Items 1–8 are done. Next is item 9.
 
 | # | Item | Impact | Size | Depends on |
 | --- | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ Items 1–7 are done. Next is item 8.
 | 5 | Wait report: late effects (done, confirm in the next benchmark) | High | XS (A), M (B) | – |
 | 6 | Say how long an explicit wait took (done, confirm in the next benchmark) | Medium | XS | – |
 | 7 | Say which controls a visible toast covers (done, confirm in the next benchmark) | Medium | M | 1, 2 |
-| 8 | Report fields the app filled in | Medium | M | – |
+| 8 | Report fields the app filled in (done, confirm in the next benchmark) | Medium | M | – |
 | 9 | Report server and browser versions | Low | XS | – |
 
 ## P1: fix what shipped but didn't deliver
@@ -79,13 +79,12 @@ Items 1–7 are done. Next is item 8.
   - A toast that appears after the last action, with no action following, isn't seen by the wait report.
   - [ ] Confirm in the next benchmark that saving a batch reports the toast over `#close-button`.
 
-- [ ] **8. Report fields the app filled in during a step.** *(S#22, S#24, S#30)*
-  - **Problem:** the app generated the batch number when the prefix field lost focus. No result said so, and it took a screenshot and an extra read to find out. The test needs a wait for that value.
-  - **Fix:** compare the visible fields before and after an action, and report the ones the action didn't target: "`#batchNo` changed from empty to `C104312`. In the test, wait for its value." List at most 5.
-  - **Measure first:** it adds script calls around every action. This is the least certain item, so drop it if the cost is noticeable.
-  - **Constraints:** never show a password field, and treat other values as possibly sensitive. Skip it while an alert is open.
-  - **Where:** a new collaborator in `webdriver/`, called from `AutoWaiter`, with its text in `tools/`.
-  - **Test:** a Chrome integration test with a field filled after a request, and a password field that must not appear.
+- [x] **8. Report fields the app filled in during a step.** *(S#22, S#24, S#30)*
+  - Fixed in `FieldObserver`, `AutoWaiter`, `FieldNotes` and `AutoWaitMessages` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages, including a number filled in after a request.
+  - Measured in headless Chrome: 14–19 ms more per click (about 75–90 ms without it), nearly the same for 20 and 1,000 fields, so it was kept.
+  - The suggested wait doesn't contain the value, because a generated number differs on the next run.
+  - Not compared: checkboxes, radio buttons, and fields that only just became visible. A field filled after the last action, with no action following, isn't seen.
+  - [ ] Confirm in the next benchmark that `#batchNo` is reported without a screenshot, and that the test waits for its value.
 
 - [ ] **9. Report the server and browser versions.**
   - **Problem:** no benchmark run could state its server version. `getStatus` returns a fixed "Uptime: 99.9%", which isn't measured (`SystemTools.java:13`).

@@ -75,7 +75,8 @@ class ElementInteractorTest {
     void aClickThatWorksIsMadeOnce() {
         doNothing().when(button).click();
 
-        assertEquals(ElementInteractor.Covered.NONE, interactor.click(locator, Duration.ofSeconds(5)));
+        assertEquals(new ElementInteractor.Covered(null, Duration.ZERO, button),
+                interactor.click(locator, Duration.ofSeconds(5)));
 
         verify(button, times(1)).click();
     }

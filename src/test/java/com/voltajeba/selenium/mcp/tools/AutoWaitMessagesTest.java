@@ -207,7 +207,7 @@ class AutoWaitMessagesTest {
         FeedbackObserver.Message toast = new FeedbackObserver.Message(FeedbackObserver.Kind.MESSAGE, "div.toast", ".toast",
                 "Saved", "Saved", 400, -1, List.of("By.id(\"close\")"), 0);
         when(tools.getWaitRecords()).thenReturn(List.of(new WaitRecord(1, "click By.id: save", null, Duration.ZERO,
-                0, 0, Duration.ofMillis(500), false, 0, List.of(), Duration.ZERO, false, false, List.of(), List.of(toast))));
+                0, 0, Duration.ofMillis(500), false, 0, List.of(), Duration.ZERO, false, false, List.of(), List.of(toast), List.of())));
 
         String report = AutoWaitMessages.report(tools);
 

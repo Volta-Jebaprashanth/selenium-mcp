@@ -6,6 +6,7 @@ import org.openqa.selenium.NoSuchWindowException;
 import org.openqa.selenium.UnhandledAlertException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
+import org.openqa.selenium.WebElement;
 import org.openqa.selenium.chromium.HasCdp;
 
 import java.io.IOException;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * Applies a session's {@link AutoWaitSettings}: sets Selenium's implicit wait, and wraps every action
@@ -42,7 +44,8 @@ import java.util.function.Supplier;
  * <p>
  * Around every action it also hands the page to a {@link FeedbackObserver}, if it has one, which reports the
  * toasts and alerts the action showed. One still on top of a control is added to the record of the step that
- * showed it, under every strategy, because a test that clicks there sooner has to wait it out. Neither runs a
+ * showed it, under every strategy, because a test that clicks there sooner has to wait it out. A
+ * {@link FieldObserver} does the same for form fields the page itself filled in or changed. None of them runs a
  * page script while a JavaScript alert is open, before or after the action: the browser would dismiss the
  * alert, which a plain Selenium test wouldn't do.
  * <p>
@@ -75,6 +78,7 @@ public class AutoWaiter {
 
     private final WebDriver driver;
     private final FeedbackObserver feedback;
+    private final FieldObserver fields;
     private final List<WaitRecord> records = new ArrayList<>();
     private AutoWaitSettings settings = AutoWaitSettings.NONE;
     private String initScriptId;
@@ -130,8 +134,17 @@ public class AutoWaiter {
      * @param feedback told about every action, or {@code null} to observe nothing
      */
     public AutoWaiter(WebDriver driver, FeedbackObserver feedback) {
+        this(driver, feedback, null);
+    }
+
+    /**
+     * @param feedback told about every action, or {@code null} to observe nothing
+     * @param fields   likewise, for the form fields the page changes
+     */
+    public AutoWaiter(WebDriver driver, FeedbackObserver feedback, FieldObserver fields) {
         this.driver = driver;
         this.feedback = feedback;
+        this.fields = fields;
     }
 
     public AutoWaitSettings getSettings() {
@@ -179,17 +192,41 @@ public class AutoWaiter {
     }
 
     /**
-     * Like {@link #run}, for an action that may first wait for a covering element to go.
+     * Like {@link #run}, for an action on one element.
      *
-     * @param body performs the action and returns what covered its target, if anything
+     * @param body performs the action and returns that element, whose own value isn't reported as changed by the page
+     */
+    public void runOn(String action, Supplier<WebElement> body) {
+        runCoverable(action, () -> new ElementInteractor.Covered(null, Duration.ZERO, body.get()));
+    }
+
+    /**
+     * Like {@link #runOn}, for keys sent to whichever element has the focus.
+     */
+    public void runKeys(String action, Runnable body) {
+        runStep(action, true, () -> {
+            body.run();
+            return ElementInteractor.Covered.NONE;
+        });
+    }
+
+    /**
+     * Like {@link #runOn}, for an action that may first wait for a covering element to go.
+     *
+     * @param body performs the action and returns what covered its target, if anything, and the target
      */
     public void runCoverable(String action, Supplier<ElementInteractor.Covered> body) {
+        runStep(action, false, body);
+    }
+
+    private void runStep(String action, boolean keys, Supplier<ElementInteractor.Covered> body) {
         last = null;
         urlChange = null;
         Step previous = current;
         int number = steps + 1;
         current = new Step(number, action, -1);
         Boolean alertAfter = null;
+        ElementInteractor.Covered covered = null;
         try {
             boolean tracking = settings.waitsAfterActions();
             boolean alertBefore = alertOpen();
@@ -208,12 +245,13 @@ public class AutoWaiter {
             if (!alertBefore) {
                 readLateRequests();
             }
+            observeFieldsBefore(previous, alertBefore);
             // whatever starts from here on may be this action's, even if it fails
             lastEnd = null;
             if (tracking && !alertBefore) {
                 mark();
             }
-            ElementInteractor.Covered covered = body.get();
+            covered = body.get();
             steps++;
             alertAfter = alertOpen();
             if (tracking) {
@@ -231,20 +269,40 @@ public class AutoWaiter {
             }
         } finally {
             current = new Step(number, action, System.currentTimeMillis());
-            observeAfter(alertAfter);
+            observeAfter(alertAfter, covered, keys);
+        }
+    }
+
+    private void observeFieldsBefore(Step previous, boolean alertOpen) {
+        if (fields == null) {
+            return;
+        }
+        if (alertOpen) {
+            fields.skipStep(current, previous);
+            return;
+        }
+        fields.beforeStep(current, previous);
+        if (previous.number() == steps) {
+            recordFields(previous, fields.last().afterPrevious());
         }
     }
 
     /**
      * @param alertAfter whether an alert was open after the action, or {@code null} if the action failed
      *                   before that was checked
+     * @param covered    what the action returned, or {@code null} if it failed
+     * @param keys       whether the action sent keys to the focused element
      */
-    private void observeAfter(Boolean alertAfter) {
-        if (feedback == null) {
+    private void observeAfter(Boolean alertAfter, ElementInteractor.Covered covered, boolean keys) {
+        if (feedback == null && fields == null) {
             return;
         }
         try {
-            if (!(alertAfter != null ? alertAfter : alertOpen())) {
+            boolean alertOpen = alertAfter != null ? alertAfter : alertOpen();
+            if (fields != null) {
+                observeFieldsAfter(alertOpen, covered, keys);
+            }
+            if (feedback != null && !alertOpen) {
                 feedback.afterStep();
                 FeedbackObserver.StepFeedback seen = feedback.peek();
                 if (current.number() == steps && seen != null) {
@@ -256,21 +314,49 @@ public class AutoWaiter {
         }
     }
 
+    private void observeFieldsAfter(boolean alertOpen, ElementInteractor.Covered covered, boolean keys) {
+        if (alertOpen || covered == null) {
+            // after a failure, what the step acted on isn't known
+            fields.startAfresh();
+        }
+        if (alertOpen) {
+            return;
+        }
+        fields.afterStep(covered == null ? null : covered.element(), keys);
+        if (current.number() == steps) {
+            recordFields(current, fields.last().during());
+        }
+    }
+
     /**
-     * Adds the messages that cover a control to the record of {@code step}, the last one that succeeded, giving
-     * it a record if it has none.
+     * Adds the messages that cover a control to the record of {@code step}, the last one that succeeded.
      */
     private void recordCovering(Step step, List<FeedbackObserver.Message> messages) {
         List<FeedbackObserver.Message> covering =
                 messages.stream().filter(FeedbackObserver.Message::coversControls).toList();
-        if (covering.isEmpty() || step.number() == 0) {
+        if (!covering.isEmpty()) {
+            amend(step, record -> record.withCoveringMessages(covering));
+        }
+    }
+
+    private void recordFields(Step step, FieldObserver.Changes changes) {
+        if (!changes.isEmpty()) {
+            amend(step, record -> record.withFieldChanges(changes.listed()));
+        }
+    }
+
+    /**
+     * Changes the record of {@code step}, the last one that succeeded, giving it one if it has none.
+     */
+    private void amend(Step step, UnaryOperator<WaitRecord> change) {
+        if (step.number() == 0) {
             return;
         }
         if (records.isEmpty() || records.getLast().step() != step.number()) {
             add(WaitRecord.untracked(step.number(), step.action()));
         }
         WaitRecord before = records.getLast();
-        WaitRecord updated = before.withCoveringMessages(covering);
+        WaitRecord updated = change.apply(before);
         records.set(records.size() - 1, updated);
         if (last == before) {
             last = updated;
@@ -291,6 +377,23 @@ public class AutoWaiter {
      */
     public UrlChange lastUrlChange() {
         return urlChange;
+    }
+
+    /**
+     * @return the fields the page itself changed around the last action, or {@code null} if none are observed
+     */
+    public FieldObserver.StepFields lastFieldChanges() {
+        return fields == null ? null : fields.last();
+    }
+
+    /**
+     * Says that something other than a step or the page may change form fields now, such as a script the agent
+     * runs, so that the next step doesn't put that down to the page.
+     */
+    public void forgetFields() {
+        if (fields != null) {
+            fields.startAfresh();
+        }
     }
 
     /**
