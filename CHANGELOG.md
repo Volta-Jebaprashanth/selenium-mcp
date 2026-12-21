@@ -45,6 +45,7 @@ once it reaches a 1.0.0 release.
 
 ### Changed
 
+- `[feedback]` notes report a toast nested in a wrapper that is revealed later, e.g. a `[role=alert]` inside a hidden `.notification` or `.notification-container` that a class change makes visible. Only the wrapper was looked at before, so the toast was missed. A toast revealed by a CSS transition, still hidden when its class changes, is reported too, as is the same toast shown again. Where the observer is installed after the page loaded (Firefox, attached browsers), messages already visible are not reported as new.
 - `closeBrowser` no longer repeats a wait report that `getWaitReport` returned for the session and that hasn't changed since. It says "The session's wait report is unchanged since getWaitReport returned it (N of M recorded step(s) need a wait)". A step, a different wait strategy, or `getWaitReport` with `clear` since then still brings the full report.
 - The npm package is now `@voltajeba/selenium-mcp`, with platform packages `@voltajeba/selenium-mcp-<platform>-<arch>`. `@xpathy/selenium-mcp` is still released with every version as an alias that installs and runs it, so existing configs keep working.
 - The docs site moved from `selenium-mcp.xpathy.uk` to [selenium-mcp.voltajeba.com](https://selenium-mcp.voltajeba.com/), and every link and package `homepage` points there.

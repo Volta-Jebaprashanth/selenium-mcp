@@ -19,6 +19,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 
@@ -39,6 +40,10 @@ class ChromeFeedbackIntegrationTest {
             <style>
               .toast { display: none; }
               .toast.show { display: block; }
+              .wrap { visibility: hidden; }
+              .wrap.show { visibility: visible; }
+              #faded { opacity: 0; transition: opacity 200ms, visibility 200ms 150ms; }
+              #faded.show { opacity: 1; }
             </style>
             <script>
               function toast(text, millis, role) {
@@ -48,6 +53,11 @@ class ChromeFeedbackIntegrationTest {
                 document.body.appendChild(d);
                 if (millis) setTimeout(function () { d.remove(); }, millis);
               }
+              function reveal(id, millis) {
+                var w = document.getElementById(id);
+                w.classList.add('show');
+                if (millis) setTimeout(function () { w.classList.remove('show'); }, millis);
+              }
             </script></head><body>
               <button id="blink" onclick="toast('Saved Successfully', 300)">Blink</button>
               <button id="stay" onclick="toast('Record kept', 0, 'status')">Stay</button>
@@ -55,6 +65,15 @@ class ChromeFeedbackIntegrationTest {
               <button id="show" onclick="document.getElementById('batchToast').classList.add('show')">Show</button>
               <button id="pop" onclick="alert('Sure?')">Pop</button>
               <button id="nothing">Nothing</button>
+              <button id="nested" onclick="reveal('plain')">Nested</button>
+              <button id="container" onclick="reveal('unmatched')">Container</button>
+              <button id="fade" onclick="reveal('faded')">Fade</button>
+              <button id="fadeBlink" onclick="reveal('faded', 600)">Fade blink</button>
+              <button id="modal" onclick="document.body.classList.toggle('modal-open')">Modal</button>
+              <div class="alert" id="old">Read-only mode</div>
+              <div class="notification wrap" id="plain"><div role="status">Nested saved</div></div>
+              <div class="notification-container wrap" id="unmatched"><div role="status">Container saved</div></div>
+              <div class="notification wrap" id="faded"><div role="status">Faded saved</div></div>
               <div class="toast" id="batchToast"><strong>Batch</strong><div>Batch 42 created</div></div>
             </body></html>
             """;
@@ -163,6 +182,60 @@ class ChromeFeedbackIntegrationTest {
         assertEquals("#batchToast", message.css());
         assertEquals("Batch Batch 42 created", message.text());
         assertEquals("Batch", message.firstLine());
+    }
+
+    @Test
+    void aToastNestedInAWrapperRevealedLaterIsReported() {
+        tools.click(By.id("nested"));
+
+        Message message = only(tools.consumeStepFeedback().during());
+        assertEquals("Nested saved", message.text());
+        assertEquals("[role='status']", message.css(), "the innermost message, not its wrapper");
+
+        tools.click(By.id("container"));
+
+        assertEquals("Container saved", only(tools.consumeStepFeedback().during()).text(),
+                "the wrapper needn't be a feedback element itself");
+    }
+
+    @Test
+    void aNestedToastRevealedByATransitionIsReported() {
+        tools.setAutoWait(settings(500));
+
+        tools.click(By.id("fade"));
+
+        Message message = only(tools.consumeStepFeedback().during());
+        assertEquals("Faded saved", message.text());
+        assertTrue(message.stillShown());
+    }
+
+    @Test
+    void aTransitionedToastThatCameAndWentBetweenStepsIsReportedEachTime() throws InterruptedException {
+        for (int i = 0; i < 2; i++) {
+            tools.click(By.id("fadeBlink"));
+            // usually still hidden here, but a slow step can catch it already
+            List<Message> messages = new ArrayList<>(tools.consumeStepFeedback().during());
+            Thread.sleep(1300);
+
+            tools.click(By.id("nothing"));
+
+            messages.addAll(tools.consumeStepFeedback().afterPrevious());
+            assertEquals("Faded saved", only(messages).text());
+        }
+    }
+
+    @Test
+    void anOldAlertIsNotReportedWhenBodyChangesClass() {
+        tools.click(By.id("modal"));
+        assertTrue(tools.consumeStepFeedback().isEmpty(), "reported when the page loaded, not again");
+
+        // as on Firefox or an attached browser: the observer arrives after the page has loaded
+        tools.executeScript("delete window.__seleniumMcpFeedback;");
+        tools.click(By.id("modal"));
+        assertTrue(tools.consumeStepFeedback().isEmpty(), "it was on the page before the observer was");
+
+        tools.click(By.id("nested"));
+        assertEquals("Nested saved", only(tools.consumeStepFeedback().during()).text(), "new messages still are");
     }
 
     @Test
