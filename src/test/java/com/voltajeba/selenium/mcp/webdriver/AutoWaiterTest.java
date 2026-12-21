@@ -36,6 +36,9 @@ class AutoWaiterTest {
     private String urlOnStatus;
     private int urlReads;
     private boolean alertOpen;
+    /** The page's tracker, and the requests it has seen since the last step. A page load changes the id. */
+    private String trackerId = "page-1";
+    private List<Map<String, Object>> startedSince = List.of();
     private final WebDriver driver = mock(WebDriver.class, withSettings()
             .extraInterfaces(JavascriptExecutor.class)
             .defaultAnswer(invocation -> {
@@ -69,6 +72,9 @@ class AutoWaiterTest {
                     }
                     Object next = statuses.isEmpty() ? status(true, true, 0, 0, 0) : statuses.poll();
                     return next == NO_TRACKER ? null : next;
+                }
+                if (script.contains("t.startedSince(")) {
+                    return trackerId.equals(invocation.getArgument(1)) ? startedSince : null;
                 }
                 return script.contains("t.mark()") ? Boolean.TRUE : null;
             }));
@@ -182,6 +188,84 @@ class AutoWaiterTest {
     }
 
     @Test
+    void requestsThatStartAfterAStepReturnedAreAddedToItsRecordAtTheNextAction() {
+        waiter.apply(settings(200, 0));
+        statuses.add(trackedStatus(10_000));
+        waiter.run("sendKeys By.id: batch", () -> { });
+        assertFalse(waiter.lastRecord().needsWait());
+
+        startedSince = List.of(started("/api/suggest", 11_100), started("/rum", 40_000));
+        waiter.run("click By.id: other", () -> { });
+
+        WaitRecord typed = waiter.records().getFirst();
+        assertEquals(List.of(new WaitRecord.LateRequest("/api/suggest", 1100)), typed.lateRequests(),
+                "a request long after the step is not put down to it");
+        assertTrue(typed.needsWait());
+        assertEquals(0, typed.requests());
+        assertEquals(List.of(), waiter.records().getLast().lateRequests());
+        int late = indexOfScript("t.startedSince(");
+        assertTrue(scripts.subList(late, scripts.size()).stream().anyMatch(s -> s.contains("t.mark()")),
+                "read before the next step resets the tracker");
+    }
+
+    @Test
+    void theLastStepsLateRequestsAreReadForTheReportAndNotAddedTwice() {
+        waiter.apply(settings(200, 0));
+        statuses.add(trackedStatus(10_000));
+        waiter.run("sendKeys By.id: batch", () -> { });
+        startedSince = List.of(started("/api/suggest", 11_100));
+
+        waiter.collectLateRequests();
+        waiter.collectLateRequests();
+
+        assertEquals(1, waiter.records().getLast().lateRequests().size());
+        assertEquals(waiter.records().getLast(), waiter.lastRecord());
+    }
+
+    @Test
+    void aPageLoadInBetweenLeavesNothingToCompare() {
+        waiter.apply(settings(200, 0));
+        statuses.add(trackedStatus(10_000));
+        waiter.run("click By.id: go", () -> { });
+        trackerId = "page-2";
+        startedSince = List.of(started("/api/home", 10_500));
+
+        waiter.collectLateRequests();
+
+        assertEquals(List.of(), waiter.records().getLast().lateRequests());
+    }
+
+    @Test
+    void lateRequestsAreNotReadWhileAnAlertIsOpen() {
+        waiter.apply(settings(200, 0));
+        statuses.add(trackedStatus(10_000));
+        waiter.run("click By.id: go", () -> { });
+        startedSince = List.of(started("/api/late", 10_500));
+        scripts.clear();
+        alertOpen = true;
+
+        waiter.collectLateRequests();
+        waiter.run("acceptAlert", () -> { });
+
+        assertTrue(scripts.isEmpty(), "a page script would dismiss the alert: " + scripts);
+    }
+
+    @Test
+    void requestsAfterAFailedActionAreNotPutDownToTheStepBeforeIt() {
+        waiter.apply(settings(200, 0));
+        statuses.add(trackedStatus(10_000));
+        waiter.run("click By.id: go", () -> { });
+        assertThrows(IllegalStateException.class, () -> waiter.run("click By.id: broken", () -> {
+            throw new IllegalStateException("no such element");
+        }));
+        startedSince = List.of(started("/api/late", 10_500));
+
+        waiter.collectLateRequests();
+
+        assertEquals(List.of(), waiter.records().getLast().lateRequests());
+    }
+
+    @Test
     void clearingRestartsTheStepCount() {
         waiter.apply(settings(0, 100));
         waiter.run("a", () -> { });
@@ -276,6 +360,25 @@ class AutoWaiterTest {
                 Duration.ZERO, List.of(" ", " /poll "));
         assertEquals(List.of("/poll"), blanks.ignoredUrls());
         assertTrue(AutoWaitSettings.NONE.isNone());
+    }
+
+    private int indexOfScript(String part) {
+        for (int i = 0; i < scripts.size(); i++) {
+            if (scripts.get(i).contains(part)) {
+                return i;
+            }
+        }
+        throw new AssertionError("no script contains " + part + ": " + scripts);
+    }
+
+    private static Map<String, Object> trackedStatus(long now) {
+        Map<String, Object> status = new java.util.HashMap<>(status(true, true, 0, 0, 0));
+        status.putAll(Map.of("tracker", "page-1", "lastId", 7L, "now", now));
+        return status;
+    }
+
+    private static Map<String, Object> started(String url, long at) {
+        return Map.of("id", 8L, "url", url, "at", at);
     }
 
     private static AutoWaitSettings settings(long networkIdleMillis, long animationIdleMillis) {

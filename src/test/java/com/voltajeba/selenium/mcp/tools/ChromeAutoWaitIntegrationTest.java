@@ -66,6 +66,9 @@ class ChromeAutoWaitIntegrationTest {
                   .then(t => document.getElementById('out').textContent = t), 50)">Load</button>
               <button id="hang" onclick="fetch('/api/hang?token=secret')">Hang</button>
               <button id="fade" onclick="document.getElementById('box').classList.add('on')">Fade</button>
+              <input id="search" oninput="clearTimeout(window.debounce);
+                  window.debounce = setTimeout(() => fetch('/api/suggest?q=' + this.value), 900)">
+              <button id="alertLater" onclick="setTimeout(() => alert('late'), 900)">Alert later</button>
               <button id="nothing">Nothing</button>
               <button id="route" onclick="location.hash = '#/app/home'">Route</button>
               <button id="routeLater" onclick="fetch('/api/slow').then(() => location.hash = '#/later')">Later</button>
@@ -304,6 +307,57 @@ class ChromeAutoWaitIntegrationTest {
         assertTrue(report.contains("2. click By.id: load - set off 1 request(s)"), report);
         assertTrue(report.contains("3. click By.id: fade - set off"), report);
         assertTrue(tools.getWaitRecords().isEmpty());
+    }
+
+    @Test
+    void aDebouncedRequestIsReportedWithTheStepThatSetItOff() throws Exception {
+        tools.setAutoWait(settings(0, 200, 0, List.of()));
+
+        tools.sendKeys(By.id("search"), "abc");
+        assertFalse(tools.getLastWaitRecord().needsWait(), "the step returns before the debounce fires");
+        Thread.sleep(1200);
+        tools.click(By.id("nothing"));
+
+        String report = new WaitTools(sessions).getWaitReport(false);
+        assertTrue(report.contains("1 of 2 recorded action(s) need a wait"), report);
+        assertTrue(report.contains("search - 1 request(s) started after it returned: /api/suggest ("), report);
+        assertFalse(report.contains("q=abc"), report);
+    }
+
+    @Test
+    void theLastStepsLateRequestIsReadWhenTheReportIsBuilt() throws Exception {
+        tools.setAutoWait(settings(0, 200, 0, List.of()));
+        tools.sendKeys(By.id("search"), "abc");
+        Thread.sleep(1200);
+
+        List<WaitRecord> records = tools.getWaitRecords();
+
+        assertEquals("/api/suggest", records.getLast().lateRequests().getFirst().url());
+        assertEquals(records, tools.getWaitRecords());
+    }
+
+    @Test
+    void aPageLoadAfterTheStepLeavesNoLateRequests() throws Exception {
+        tools.setAutoWait(settings(0, 200, 0, List.of()));
+        tools.click(By.id("nothing"));
+
+        tools.getDriver().navigate().refresh();
+        tools.getDriver().findElement(By.id("search")).sendKeys("abc");
+        Thread.sleep(1200);
+
+        assertEquals(List.of(), tools.getWaitRecords().getLast().lateRequests());
+    }
+
+    @Test
+    void buildingTheReportLeavesAnOpenAlertOpen() throws Exception {
+        tools.setAutoWait(settings(0, 200, 0, List.of()));
+        tools.click(By.id("alertLater"));
+        Thread.sleep(1200);
+
+        new WaitTools(sessions).getWaitReport(false);
+
+        assertEquals("late", tools.getDriver().switchTo().alert().getText());
+        tools.getDriver().switchTo().alert().accept();
     }
 
     @Test

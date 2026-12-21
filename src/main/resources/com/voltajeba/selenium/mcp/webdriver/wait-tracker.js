@@ -10,11 +10,15 @@
         existing.ignore = window.__seleniumMcpWaitIgnore || existing.ignore;
         return;
     }
+    var MAX_RECENT = 100;
     var t = {
+        // Tells this page's tracker from the one a page load replaces it with.
+        id: Date.now() + '-' + Math.random(),
         ignore: window.__seleniumMcpWaitIgnore || [],
         pending: 0,
         inFlight: {},
         nextId: 1,
+        recent: [],
         requests: 0,
         animations: 0,
         lastNetwork: Date.now(),
@@ -49,6 +53,8 @@
         t.pending++;
         t.requests++;
         t.lastNetwork = Date.now();
+        // The first ones are kept, not the last: polling must not push out what followed a step.
+        if (t.recent.length < MAX_RECENT) t.recent.push({ id: id, url: t.inFlight[id], at: t.lastNetwork });
         return id;
     }
 
@@ -172,8 +178,14 @@
     t.mark = function () {
         t.requests = 0;
         t.animations = 0;
+        t.recent = [];
         t.lastNetwork = Date.now();
         t.lastAnimation = Date.now();
+    };
+
+    // The requests started after the one with this id, oldest first, with when each started.
+    t.startedSince = function (id) {
+        return t.recent.filter(function (r) { return r.id > id; });
     };
 
     // Called as a wait begins, so the page must stay quiet for the full idle time from then on: a
@@ -215,7 +227,10 @@
             pending: t.pending,
             pendingUrls: t.pendingUrls(),
             requests: t.requests,
-            animations: t.animations
+            animations: t.animations,
+            tracker: t.id,
+            lastId: t.nextId - 1,
+            now: Date.now()
         };
     };
 

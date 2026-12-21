@@ -180,6 +180,25 @@ class AutoWaitMessagesTest {
         assertTrue(report.contains(" 2. click By.id: save - set off 3 request(s) -> Waits.networkIdle(driver) after it"), report);
         assertTrue(report.contains(" 3. click By.id: under - covered by div.spinner -> Waits.clickable(driver, <locator>) before it"), report);
         assertTrue(!report.contains("By.id: nothing"), report);
+        assertTrue(report.contains("Steps not listed set off nothing before they returned. A delayed request "
+                + "(search-as-you-type) can still follow."), report);
+        assertFalse(report.contains("need no wait"), report);
+    }
+
+    @Test
+    void theReportNamesRequestsThatStartedAfterAStepReturned() {
+        when(tools.getWaitRecords()).thenReturn(List.of(new WaitRecord(1, "sendKeys By.id: batch", null, Duration.ZERO,
+                0, 0, Duration.ofMillis(500), false, 0, List.of(), Duration.ZERO, false, false,
+                List.of(new WaitRecord.LateRequest("/api/suggest", 1100), new WaitRecord.LateRequest("/api/suggest", 1400),
+                        new WaitRecord.LateRequest("/rum", 3000)))));
+
+        String report = AutoWaitMessages.report(tools);
+
+        assertTrue(report.contains("1 of 1 recorded action(s) need a wait"), report);
+        assertTrue(report.contains(" 1. sendKeys By.id: batch - 3 request(s) started after it returned: "
+                + "/api/suggest x2 (1.1s after), /rum (3s after) -> Waits.networkIdle can miss them, so wait for "
+                + "their result"), report);
+        assertFalse(report.contains("Waits.networkIdle(driver)"), report);
     }
 
     @Test

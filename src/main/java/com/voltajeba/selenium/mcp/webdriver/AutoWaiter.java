@@ -32,6 +32,10 @@ import java.util.function.Supplier;
  * {@link WaitRecord#trackerLate()} record says so. Timing out is not an error: the action already
  * happened, and the record says what was still busy.
  * <p>
+ * A request can also start after a step has returned, once the idle time has passed (search-as-you-type). The
+ * session doesn't wait longer for those: the tracker is asked about them when the next action starts or the
+ * wait report is built ({@link #collectLateRequests()}), and they are added to the step's record.
+ * <p>
  * With the default {@link AutoWaitSettings#NONE} nothing is tracked or waited for, as in plain Selenium.
  * Clicks that had to wait for a covering element are still recorded, since that wait is one the
  * generated test has to make too.
@@ -56,6 +60,14 @@ public class AutoWaiter {
             "var t = window.__seleniumMcpWait; return t ? t.status(arguments[0], arguments[1]) : null;";
     private static final String RESTART_IDLE_JS =
             "var t = window.__seleniumMcpWait; if (t) t.restartIdle(arguments[0]);";
+    private static final String LATE_JS =
+            "var t = window.__seleniumMcpWait; "
+                    + "return t && t.startedSince && t.id === arguments[0] ? t.startedSince(arguments[1]) : null;";
+    /**
+     * How long after a step a request may start and still be put down to it. An agent can take much longer than
+     * this to choose its next step, and any polling or monitoring call made meanwhile would count otherwise.
+     */
+    static final long LATE_WINDOW_MILLIS = 5000;
     private static final long POLL_MILLIS = 50;
     private static final int MAX_RECORDS = 500;
 
@@ -66,6 +78,7 @@ public class AutoWaiter {
     private String initScriptId;
     private int steps;
     private WaitRecord last;
+    private StepEnd lastEnd;
     private UrlChange urlChange;
     private volatile Step current = Step.NONE;
 
@@ -94,6 +107,17 @@ public class AutoWaiter {
      * @param to     the URL after it, read after the settle
      */
     public record UrlChange(int step, String action, String from, String to) {
+    }
+
+    /**
+     * Where the tracker stood when a recorded step returned, to tell the requests that came later.
+     *
+     * @param step    the step's number, as in {@link WaitRecord#step()}
+     * @param tracker the page's tracker; a page load replaces it, and the two can't be compared
+     * @param lastId  the last request it had seen
+     * @param at      the page's clock at that moment, in milliseconds
+     */
+    private record StepEnd(int step, String tracker, long lastId, long at) {
     }
 
     public AutoWaiter(WebDriver driver) {
@@ -175,6 +199,11 @@ public class AutoWaiter {
                     feedback.beforeStep(current, previous);
                 }
             }
+            if (!alertBefore) {
+                readLateRequests();
+            }
+            // whatever starts from here on may be this action's, even if it fails
+            lastEnd = null;
             if (tracking && !alertBefore) {
                 mark();
             }
@@ -249,6 +278,57 @@ public class AutoWaiter {
     }
 
     /**
+     * Adds the requests that started since the last step returned to its record, for a report built before
+     * another action does so. Does nothing while an alert is open, since the page can't be asked without
+     * dismissing it, or if the browser is gone.
+     */
+    public void collectLateRequests() {
+        if (lastEnd == null) {
+            return;
+        }
+        try {
+            if (!alertOpen()) {
+                readLateRequests();
+            }
+        } catch (WebDriverException ignored) {
+            // the records are still worth reporting without them
+        }
+    }
+
+    private void readLateRequests() {
+        StepEnd end = lastEnd;
+        if (end == null || records.isEmpty() || records.getLast().step() != end.step()) {
+            return;
+        }
+        Object result;
+        try {
+            result = ((JavascriptExecutor) driver).executeScript(LATE_JS, end.tracker(), end.lastId());
+        } catch (WebDriverException e) {
+            rethrowIfBrowserGone(e);
+            return;
+        }
+        if (!(result instanceof List<?> started)) {
+            return;
+        }
+        List<WaitRecord.LateRequest> late = new ArrayList<>();
+        for (Object item : started) {
+            if (item instanceof Map<?, ?> request) {
+                long after = Math.max(0, longOf(request.get("at")) - end.at());
+                if (after <= LATE_WINDOW_MILLIS) {
+                    late.add(new WaitRecord.LateRequest(String.valueOf(request.get("url")), after));
+                }
+            }
+        }
+        if (!late.isEmpty()) {
+            WaitRecord updated = records.getLast().withLateRequests(late);
+            records.set(records.size() - 1, updated);
+            if (last != null) {
+                last = updated;
+            }
+        }
+    }
+
+    /**
      * @return the recorded actions in order, up to the most recent {@value #MAX_RECORDS}
      */
     public List<WaitRecord> records() {
@@ -259,6 +339,7 @@ public class AutoWaiter {
         records.clear();
         steps = 0;
         last = null;
+        lastEnd = null;
         urlChange = null;
     }
 
@@ -331,6 +412,9 @@ public class AutoWaiter {
             animationWaited = Duration.ofNanos(System.nanoTime() - start);
         }
         Status status = settling.latest;
+        if (status != null && status.tracker() != null && !settling.blocked) {
+            lastEnd = new StepEnd(steps, status.tracker(), status.lastId(), status.now());
+        }
         return new WaitRecord(steps, action, covered.by(), covered.duration(),
                 status == null ? 0 : status.requests(), status == null ? 0 : status.animations(),
                 networkWaited, networkTimedOut, networkTimedOut && status != null ? status.pending() : 0,
@@ -413,7 +497,9 @@ public class AutoWaiter {
                 Boolean.TRUE.equals(map.get("networkIdle")),
                 Boolean.TRUE.equals(map.get("animationsIdle")),
                 intOf(map.get("pending")), stringsOf(map.get("pendingUrls")),
-                intOf(map.get("requests")), intOf(map.get("animations")));
+                intOf(map.get("requests")), intOf(map.get("animations")),
+                map.get("tracker") instanceof String tracker ? tracker : null,
+                longOf(map.get("lastId")), longOf(map.get("now")));
     }
 
     /**
@@ -504,6 +590,10 @@ public class AutoWaiter {
         return value instanceof Number n ? n.intValue() : 0;
     }
 
+    private static long longOf(Object value) {
+        return value instanceof Number n ? n.longValue() : 0;
+    }
+
     private static void rethrowIfBrowserGone(WebDriverException e) {
         if (BrowserSession.isBrowserGone(e)) {
             throw e;
@@ -521,8 +611,11 @@ public class AutoWaiter {
         }
     }
 
+    /**
+     * @param tracker the tracker's id, or {@code null} from an older build's tracker, which has none
+     */
     private record Status(boolean networkIdle, boolean animationsIdle, int pending, List<String> pendingUrls,
-                          int requests, int animations) {
-        static final Status MISSING = new Status(false, false, 0, List.of(), 0, 0);
+                          int requests, int animations, String tracker, long lastId, long now) {
+        static final Status MISSING = new Status(false, false, 0, List.of(), 0, 0, null, 0, 0);
     }
 }

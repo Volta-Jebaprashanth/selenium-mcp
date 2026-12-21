@@ -20,15 +20,43 @@ import java.util.List;
  *                      query string; empty when the wait didn't time out
  * @param trackerLate   the action loaded a new page and the tracker could only be installed after it
  *                      loaded, so requests made during the load were not seen
+ * @param lateRequests  requests that started after the step returned, oldest first; known only once the next
+ *                      action starts or the wait report is built, and empty until then
  */
 public record WaitRecord(int step, String action, String coveredBy, Duration coveredFor,
                          int requests, int animations,
                          Duration networkWaited, boolean networkTimedOut, int pending, List<String> pendingUrls,
                          Duration animationWaited, boolean animationTimedOut,
-                         boolean trackerLate) {
+                         boolean trackerLate, List<LateRequest> lateRequests) {
+
+    /**
+     * A request that started after the step had returned, such as search-as-you-type sending its query once
+     * typing pauses. {@code Waits.networkIdle} can miss it, since the network may count as idle before it starts.
+     *
+     * @param url         its path (host and path for another origin), with no query string
+     * @param afterMillis how long after the step returned it started
+     */
+    public record LateRequest(String url, long afterMillis) {
+    }
 
     public WaitRecord {
         pendingUrls = pendingUrls == null ? List.of() : List.copyOf(pendingUrls);
+        lateRequests = lateRequests == null ? List.of() : List.copyOf(lateRequests);
+    }
+
+    /**
+     * A step that has just returned, so nothing can have followed it yet.
+     */
+    public WaitRecord(int step, String action, String coveredBy, Duration coveredFor, int requests, int animations,
+                      Duration networkWaited, boolean networkTimedOut, int pending, List<String> pendingUrls,
+                      Duration animationWaited, boolean animationTimedOut, boolean trackerLate) {
+        this(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut, pending,
+                pendingUrls, animationWaited, animationTimedOut, trackerLate, List.of());
+    }
+
+    WaitRecord withLateRequests(List<LateRequest> late) {
+        return new WaitRecord(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut,
+                pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, late);
     }
 
     public boolean tracked() {
@@ -48,9 +76,16 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
     }
 
     /**
+     * @return whether requests followed the step that only a wait for their result covers reliably
+     */
+    public boolean needsResultWait() {
+        return !lateRequests.isEmpty();
+    }
+
+    /**
      * @return whether the generated test needs a wait at this step
      */
     public boolean needsWait() {
-        return needsClickableWait() || needsNetworkWait() || needsAnimationWait();
+        return needsClickableWait() || needsNetworkWait() || needsAnimationWait() || needsResultWait();
     }
 }

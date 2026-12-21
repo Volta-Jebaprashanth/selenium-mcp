@@ -343,7 +343,9 @@ public class WaitTools {
     @McpTool(description = "List the steps of this browser session whose generated test code needs a wait, and which "
             + "one: a click whose target was covered (needs Waits.clickable before it), or an action that set off "
             + "requests or animations (needs Waits.networkIdle / animationsIdle after it) - however fast they finished "
-            + "here, since they can take seconds in CI. Call before writing the test; see getWaitCodeSnippets for the code.")
+            + "here, since they can take seconds in CI. Also lists actions followed by requests that started only after "
+            + "they returned (search-as-you-type), which need a wait for the result. Call before "
+            + "writing the test; see getWaitCodeSnippets for the code.")
     public String getWaitReport(
             @McpToolParam(description = "Clear the recorded steps after reporting, e.g. before recording another flow. "
                     + "Defaults to false.", required = false)
@@ -408,6 +410,8 @@ public class WaitTools {
             2. Put waits where getWaitReport says, rather than around every action: Waits.clickable before a step whose \
             target was covered; Waits.networkIdle / animationsIdle / afterAction after a step that set off requests or \
             animations. A step that set one off needs the wait even if it finished instantly here - in CI it can take seconds.
+            For a step followed by requests that started after it returned, wait for their result (e.g. the suggestion \
+            option) instead: networkIdle can pass before they start.
             3. After a wait, assert on the outcome (text, URL, element state): a settled page isn't proof the step worked.
             4. Selenium's docs warn against mixing implicit and explicit waits. Prefer explicit waits with no implicit wait; \
             if the framework already sets one, keep it (match it with setAutoWait), and know that each poll of an explicit \

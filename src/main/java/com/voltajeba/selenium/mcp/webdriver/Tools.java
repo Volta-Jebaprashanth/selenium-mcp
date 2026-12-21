@@ -553,8 +553,13 @@ public class Tools {
         return requireAutoWaiter().lastRecord();
     }
 
+    /**
+     * @return the recorded actions in order, the last one with the requests that have started since it returned
+     */
     public List<WaitRecord> getWaitRecords() {
-        return requireAutoWaiter().records();
+        AutoWaiter waiter = requireAutoWaiter();
+        waiter.collectLateRequests();
+        return waiter.records();
     }
 
     public void clearWaitRecords() {

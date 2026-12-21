@@ -27,7 +27,7 @@ Read [AGENTS.md](AGENTS.md) first. Change what the server **reports**, not what 
 
 ## Overview
 
-Items 1–4 are done. Next is item 5: part A is a wording change, part B is the larger piece.
+Items 1–5 are done. Next is item 6.
 
 | # | Item | Impact | Size | Depends on |
 | --- | --- | --- | --- | --- |
@@ -35,7 +35,7 @@ Items 1–4 are done. Next is item 5: part A is a wording change, part B is the 
 | 2 | Don't suggest asserting on loading spinners (done) | High | S | – |
 | 3 | Make `getPageOutline` discoverable (done, confirm in the next benchmark) | High | S | – |
 | 4 | Better `by` suggestions (done, confirm in the next benchmark) | High | S | – |
-| 5 | Wait report: late effects | High | XS (A), M (B) | – |
+| 5 | Wait report: late effects (done, confirm in the next benchmark) | High | XS (A), M (B) | – |
 | 6 | Say how long an explicit wait took | Medium | XS | – |
 | 7 | Say which controls a visible toast covers | Medium | M | 1, 2 |
 | 8 | Report fields the app filled in | Medium | M | – |
@@ -61,16 +61,10 @@ Items 1–4 are done. Next is item 5: part A is a wording change, part B is the 
   - Text is still offered when it is a single piece, even inside a child, so a menu's `<li><i></i><span>Labor</span></li>` keeps its locator.
   - [ ] Confirm in the next benchmark that fewer suggestions are rewritten by hand (about 5 in this run).
 
-- [ ] **5. Include late effects in the wait report.** *(S#37, S#39, S#44)*
-  - **Problem:** `getWaitReport` says steps not listed "need no wait" (`AutoWaitMessages.java:177`). That was wrong for typing the batch number: the network log shows a suggestion request starting 1.1 s after the step returned, when the 500 ms idle window had already passed. The agent had to guess a 3 s quiet period, which slows every test run and may still be wrong.
-  - **Part A, wording (XS):** "Steps not listed set off nothing before they returned. A delayed request (search-as-you-type) can still follow."
-  - **Part B, detection (M):** at the start of the next action, before `mark()` resets the counters, read the tracker's request count. If it grew since the previous step, add the late requests to that step's record. Report: "2 requests started after this step returned. `Waits.networkIdle` can miss them, so wait for their result, e.g. the suggestion option."
-    - Name the requests, since monitoring calls also arrive late and a bare count would mislead. This needs a short list of recent paths in `wait-tracker.js`, built with the existing `shortUrl()`.
-    - A page load replaces the tracker, so counts from before and after it can't be compared. Recognise a new tracker and say nothing in that case.
-    - The last step has no next action. Do the same read when `getWaitReport` or `closeBrowser` builds the report.
-  - **Constraints:** use the page tracker, not the network log, because the test can't make a CDP-based check. Change the tracker only in the `.js` file. Don't make the session wait longer to catch late requests. Skip the read while an alert is open.
-  - **Where:** `tools/AutoWaitMessages.java`, `webdriver/AutoWaiter.java`, `webdriver/WaitRecord.java`, `wait-tracker.js`.
-  - **Test:** `AutoWaitMessagesTest` for the wording, `AutoWaiterTest` for the late count and a page load in between, and `ChromeAutoWaitIntegrationTest` with a debounced input.
+- [x] **5. Include late effects in the wait report.** *(S#37, S#39, S#44)*
+  - Fixed in `wait-tracker.js`, `AutoWaiter`, `WaitRecord` and `AutoWaitMessages` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages with a debounced input.
+  - Only requests that start within 5 s of the step are put down to it (`AutoWaiter.LATE_WINDOW_MILLIS`). An agent often takes longer than that to choose its next step, and polling or monitoring calls made meanwhile would flag nearly every step.
+  - [ ] Confirm in the next benchmark that typing the batch number is listed with its suggestion request, and that the test waits for the suggestion rather than a 3 s quiet period.
 
 ## P2: tell the agent more about each step
 

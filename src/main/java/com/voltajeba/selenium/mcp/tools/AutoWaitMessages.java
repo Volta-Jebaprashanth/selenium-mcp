@@ -10,8 +10,10 @@ import com.voltajeba.selenium.mcp.webdriver.WaitRecord;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -40,6 +42,10 @@ final class AutoWaitMessages {
             + "Each action then reports the requests and animations it set off and the wait the generated test needs "
             + "after it, including waits that only matter on a slow CI run. Without them, only clicks that had to wait "
             + "for a covering element are reported.";
+
+    private static final int MAX_LATE_URLS = 5;
+
+    private static final String DELAYED_REQUESTS = "A delayed request (search-as-you-type) can still follow.";
 
     private AutoWaitMessages() {
     }
@@ -164,7 +170,8 @@ final class AutoWaitMessages {
         boolean tracking = tools.getAutoWait().waitsAfterActions() || records.stream().anyMatch(WaitRecord::tracked);
         if (needing == 0) {
             sb.append(records.isEmpty() ? "No actions recorded yet." : "None of the " + records.size()
-                    + " recorded action(s) needs a wait in the generated test.");
+                    + " recorded action(s) set off anything before it returned, so none needs a wait the session could "
+                    + "see. " + DELAYED_REQUESTS);
         } else {
             sb.append(needing).append(" of ").append(records.size())
                     .append(" recorded action(s) need a wait in the generated test:\n");
@@ -174,7 +181,7 @@ final class AutoWaitMessages {
                     sb.append(reportLine(records.get(i), next, tools.getAutoWait())).append('\n');
                 }
             }
-            sb.append("Steps not listed set off nothing the session could see; they need no wait.");
+            sb.append("Steps not listed set off nothing before they returned. " + DELAYED_REQUESTS);
         }
         if (!tracking) {
             sb.append("\nRequest and animation tracking is off, so only clicks that had to wait for a covering element "
@@ -205,6 +212,11 @@ final class AutoWaitMessages {
                     + " with a longer timeout: " + longerClickableWait(record, "<locator>")
                     + "; or, if those are background requests, " + ignoreAdvice(record, settings));
         }
+        if (record.needsResultWait()) {
+            needs.add(lateRequests(record) + " -> Waits.networkIdle can miss them, so wait for their result (e.g. the "
+                    + "suggestion option) before a step that needs it; if they are background requests, add their URL "
+                    + "to setAutoWait's ignoreUrls");
+        }
         return " " + record.step() + ". " + record.action() + " - " + String.join("; ", needs);
     }
 
@@ -232,6 +244,29 @@ final class AutoWaitMessages {
         }
         String more = record.pending() > record.pendingUrls().size() ? ", ..." : "";
         return count + ": " + String.join(", ", record.pendingUrls()) + more;
+    }
+
+    /**
+     * @return e.g. {@code "3 request(s) started after it returned: /api/suggest x2 (1.1s after), /rum (3s after)"},
+     * each URL once with when it was first requested, since typing often repeats the same call
+     */
+    private static String lateRequests(WaitRecord record) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        Map<String, Long> first = new LinkedHashMap<>();
+        for (WaitRecord.LateRequest request : record.lateRequests()) {
+            counts.merge(request.url(), 1, Integer::sum);
+            first.putIfAbsent(request.url(), request.afterMillis());
+        }
+        List<String> urls = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+            if (urls.size() == MAX_LATE_URLS) {
+                urls.add("...");
+                break;
+            }
+            urls.add(entry.getKey() + (entry.getValue() > 1 ? " x" + entry.getValue() : "")
+                    + " (" + format(Duration.ofMillis(first.get(entry.getKey()))) + " after)");
+        }
+        return record.lateRequests().size() + " request(s) started after it returned: " + String.join(", ", urls);
     }
 
     /**
