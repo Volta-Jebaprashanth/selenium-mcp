@@ -34,7 +34,7 @@ Token figures use about 4 characters per token, and width × height / 750 for im
 
 Read [AGENTS.md](AGENTS.md) first. Change what the server **reports**, not what it **does**: a step must still fail where plain Selenium fails.
 
-- **No hidden waits**, retries, JavaScript clicks or automatic fallback to another match.
+- **No hidden waits** (item 16 makes a wait the default, but it is always reported), retries, JavaScript clicks or automatic fallback to another match.
 - **Shorten the wording, not the evidence.** Don't drop a wait, a locator or a warning silently.
 - **No new `core` tool.** `core` was 14.37% of the full list when last measured, against a limit of 15%.
 - **Keep reporting scripts out of `STATE_FN` and `wait-tracker.js`.** Both ship in the generated `Waits` helper.
@@ -47,8 +47,9 @@ Impact is on tokens unless noted. XS is under an hour of developer work, S up to
 
 | # | Item | Impact | Size | Depends on |
 | --- | --- | --- | --- | --- |
-| 1 | Outline: list links without an `href` | High | XS | – |
-| 2 | Outline: list fields inside a button | High | S | – |
+| **1** | **Outline: list links without an `href`** | **Highest: do first** | XS | – |
+| **2** | **Outline: list fields inside a button** | **Highest: do first** | S | – |
+| **13** | **Outline: find out why "Sign out" and the menu arrow are missing** | **High**, unconfirmed | XS to investigate | 1 |
 | 3 | Shorter wait report and snippets | High | M | – |
 | 4 | Say advice once, not in every action result | High | S | – |
 | 5 | Fewer and smaller screenshots | High, if the estimate holds | XS (A), S (B) | Measure first (B) |
@@ -59,23 +60,34 @@ Impact is on tokens unless noted. XS is under an hour of developer work, S up to
 | 10 | Outline: keep the children of a zero-size wrapper | None seen in this run | XS | – |
 | 11 | Tell the agent to group independent calls in one turn | Medium, a guess | XS | – |
 | 12 | Outline a popup in the result of the click that opened it | Medium, a guess | M | 1, 2, benchmark |
+| 14 | Suggest `data-automation-id` locators | None, test quality | S | – |
+| 15 | Keep passwords out of the network log | None, **security** | S | – |
+| 16 | Wait for network idle by default, with a timeout the agent can tune | Fewer timing failures; no call savings in the benchmark, where waiting was already on | M | – |
 
-Suggested order: 1, 2, 9 and 10 together (small, mostly the same file) with 11, then 4 and 3, then 5A, 7, 8 and 6, then the benchmark. Decide on 12 from its results.
+Suggested order: **the outline gaps first (1, 2 and 13)**, with 9, 10 and 11 alongside since they are small, then 15, 16 and 14, then 4 and 3, then 5A, 7, 8 and 6, then the benchmark. Decide on 12 from its results.
 
 ## P1: biggest savings
+
+**Outline gaps, highest priority: items 1, 2 and 13.** Items 1 and 2 caused about 10 of the 54 calls in the last run, more than any other cause.
 
 - [ ] **1. Outline: list links without an `href`.** *(T#12, T#14, T#17)*
   - **Problem:** the outline returned 2 logos on a page with 17 visible menu links. It cost a screenshot, ~3,500 characters of `getPageElements` (T#18) and about 4 calls.
   - **Cause:** `itemKind` counts an `<a>` only with an `href` (`PageOutliner.java:57`), and `isInteractive` also accepts only `href` or `onclick` (`ClickabilityChecker.java:35`). The links aren't counted as hidden either, so nothing hints at the gap.
   - **Change:** in `KIND_FN`, also count an `<a>` that has text or a name and shows a pointer cursor. Leave `isInteractive` alone: it is part of `STATE_FN`.
   - **Test:** in `ChromeIntegrationTest`, a link with only a click listener is listed, and a plain `<a name>` anchor isn't. The current test page gives every menu link an `href`, which is why this was missed.
-  - [ ] Check on the test app that its menu links really have no `href`. That is inferred: it was reproduced only on a local page.
+  - [x] Checked on the test app, 21 Dec: all 17 visible menu links have no `href`, `onclick`, `role` or `tabindex`, and show a pointer cursor. The outline still listed only 2 logos after 3 s without requests, and again with the Labor submenu open, so slow loading isn't the cause.
 
 - [ ] **2. Outline: list fields inside a button.** *(T#21, T#23, T#42)*
   - **Problem:** the app has `<button><input id="batchNumber"></button>`. The outline showed only unnamed buttons sharing one id, so the agent spent ~7,300 characters (T#26, T#27, T#43, T#44) finding the inputs. The test also got a layout-based XPath where earlier runs had `By.id("status")`.
   - **Cause:** `walk()` doesn't look inside a `BUTTON` (`PageOutliner.java:215`).
   - **Change:** after listing a button or link, also walk its descendants for `input`, `select` and `textarea`, and list them indented below it. Leave out other children.
   - **Test:** a button holding an input whose id is repeated by menu options gives `input#batchNumber`. A button holding only an icon still gives one line.
+
+- [ ] **13. Outline: find out why "Sign out" and the menu arrow are missing.** Seen on the test app on 21 Dec, not in the analysis.
+  - **Problem:** the "Sign out" control and the arrow that collapses the side menu are on screen, but the outline lists neither.
+  - **Cause:** unknown; their HTML wasn't inspected. Look at it first: item 1 fixes this only if they are links without an `href`.
+  - **Change:** decide once the cause is known. If they are plain elements with only a click listener and a pointer cursor, list the outermost one that has a short text or a name. The cursor is inherited, so don't list its children too.
+  - **Test:** the same markup in `ChromeIntegrationTest`'s outline page, plus a large pointer-cursor container that must not hide or repeat the controls in it.
 
 - [ ] **3. Shorter wait report and snippets.** *(T#55, T#56)*
   - **Problem:** the report grew from ~3,300 to ~6,300 characters and was the largest output of the run. The snippets add ~2,900.
@@ -141,6 +153,22 @@ Suggested order: 1, 2, 9 and 10 together (small, mostly the same file) with 11, 
   - Run no page script while a JavaScript alert is open.
   - **Test:** a click that opens a dialog, a click inside a dialog that was already open, a dialog over the size limit, and a click that opens an alert.
 
+- [ ] **16. Wait for network idle by default, with a timeout the agent can tune.** Not in the analysis. Decided 21 Dec.
+  - **Problem:** waiting and reporting after each action is on only if the agent asks for it. An agent that forgets acts too early, and never learns which steps of the test need a wait.
+  - **Change the default:** a new session starts with `networkIdleMillis=500` and `animationIdleMillis=300`. Passing 0 gives plain Selenium. Decide whether `connectToBrowser` sessions get it too.
+  - **Never wait silently.** Each action result says how long it waited, what the step set off, and which wait the test needs.
+  - **Tell the agent the test must wait there too,** in the server instructions and the `openBrowser` result: "The browser waited here. Your test won't unless you add the wait. Call `getWaitReport` and `getWaitCodeSnippets` before writing it." Without those waits, steps pass here and fail in the test.
+  - **Tunable timeout.** Some steps of the test app take 15-20 s, and login took about 14 s, but the limit is 10 s.
+    - `setAutoWait` already takes `networkTimeoutSeconds` for the session. Add it to `openBrowser`, and check the 15% `core` limit.
+    - Consider a default of 30 s. It is a maximum, so quick steps don't get slower; only pages that never go idle do.
+    - When the limit is hit, name the requests still running and say what to do: `waitForNetworkIdle` with a longer `timeoutSeconds` for one slow step, `setAutoWait` for the whole session.
+    - The generated `Waits` call must allow at least as long as the step took here. Check that it does.
+  - **Pages that never go idle:** after the same URL causes a second timeout, suggest a ready `ignoreUrls` value. Don't ignore it automatically.
+  - **Known gap:** a request that starts after the idle window, such as a debounced search, is still missed (item 8).
+  - **Cost:** at least 0.5-0.8 s more per action.
+  - **Update** AGENTS.md (it names `AutoWaitSettings.NONE` as the default in two places), the README, the server instructions and the CHANGELOG, as a breaking change.
+  - **Test:** the default of a new session, 0 turning it off, a request slower than 10 s, the timeout message, and a page that polls.
+
 ## P3: correctness, no token effect
 
 - [ ] **9. Safer Java for "wait until the field is filled".**
@@ -152,6 +180,16 @@ Suggested order: 1, 2, 9 and 10 together (small, mostly the same file) with 11, 
   - **Problem:** `walk()` counts an interactive wrapper with no size as hidden and stops (`PageOutliner.java:223`), losing visible children that overflow it. Reproduced locally; no sign that it affected this run.
   - **Change:** for a wrapper, keep walking its children after counting it as hidden.
   - **Test:** the local case, and a `display:none` wrapper whose children stay out.
+
+- [ ] **14. Suggest `data-automation-id` locators.** Seen on the test app on 21 Dec.
+  - **Problem:** some menu links have one (`data-automation-id="Transaction"`), but the suggested `By` is an XPath on the text. `LocatorSuggester` knows only `data-testid`.
+  - **Change:** treat common test attributes such as `data-automation-id`, `data-test`, `data-cy` and `data-qa` like `data-testid`: suggest them when unique, and never cut them in `getPageElements`.
+  - **Test:** each attribute is suggested when unique, and passed over when repeated.
+
+- [ ] **15. Keep passwords out of the network log.** Seen on 21 Dec.
+  - **Problem:** the log in `.selenium-mcp/network/` holds the login request's body, with the password in plain text. Only credential headers are masked. Git ignores the folder, but the files stay on disk and can be shared by mistake.
+  - **Change:** mask the values of password-like fields (password, passwd, pwd, secret, token) as `***` in JSON and form bodies, for requests and responses, under the existing `--selenium.mcp.network-log-mask-secrets` option. Check what `getNetworkEntry` returns too.
+  - **Test:** a JSON login, a form login, a nested field, and a body that isn't JSON or form data and must stay as it is.
 
 ## Decision needed: should `core` be the default?
 
@@ -175,12 +213,6 @@ Without `--toolsets`, a client is sent all tools: ~104,000 characters, against ~
   - `input#status`-style locators are back in the test.
   - The test's login timeout comes from a measured wait. The only explicit wait in this run passed at once, so that fix is still unconfirmed.
   - The duplicate-match note helps when a click hits the wrong element. It is shipped and tested, but no benchmark run is known to have triggered it.
-- [ ] **Decide whether to report requests by default, when tracking is off.** Today an action result mentions the requests it set off only if the agent turned tracking on (`networkIdleMillis`).
-  - **Measure first:** in how many runs the agent leaves tracking off, and how many failed calls were due to timing rather than a wrong locator, frame or window. Include runs whose prompt doesn't mention tracking.
-  - **Build it only if** agents often skip tracking and timing failures follow.
-  - **If built, report without waiting:** "This step started 2 requests, still running; the test needs a wait here." The default stays `AutoWaitSettings.NONE`. Waiting for network idle by default would be a hidden wait.
-  - **Known gap:** without an idle window, a request that starts after the action returns can only be reported in the next step's result.
-  - **Cost:** it adds text to action results, so keep it to one line and say nothing when there were no requests.
 
 ## Working well: don't lose these while cutting tokens
 
