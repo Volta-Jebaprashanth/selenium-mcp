@@ -10,7 +10,7 @@
 
 - **Server build.** `.mcp.json` points at the jar for commit `7f1c4a8`. The only changes since then are a Spring Boot version bump and one removed import, so the current source is what ran.
 - **Network log of the run** (`.selenium-mcp/network/20261221-100007-359_default.001.jsonl`), cited as **NET**.
-- **Local reproduction**, cited as **REPRO**. I opened a small local HTML page with the same server build and default tracking settings. The SWMS app was not touched.
+- **Local reproduction**, cited as **REPRO**. I opened a small local HTML page with the same server build and default tracking settings. The test app was not touched.
 - **Compilation.** Both generated tests compile with `javac --release 11`, Selenium 4.51.0 and JUnit 5.10.3. Neither has been run.
 
 **The yardstick** is AGENTS.md: does it help produce a reliable, maintainable Selenium Java test?
@@ -30,7 +30,7 @@ Like-for-like numbers use steps 1-7. Step 8 (wait report, snippets, close) has n
 
 | Metric | selenium-mcp | playwright-mcp | Winner and gap |
 |---|---|---|---|
-| **Outcome** | PASS, batch C874312 | PASS, batch C872315 | **Tie** |
+| **Outcome** | PASS, batch C104312 | PASS, batch C102315 | **Tie** |
 | **Wall-clock, steps 1-7** | 169 s | 196 s | **selenium**, -27 s (-14%). Weak signal, see section 5 |
 | Wall-clock, as reported | 300 s, includes writing the test and handover | 202 s, excludes them | Not comparable |
 | **Tool calls, steps 1-7** | 43 | 37 | **playwright**, -6 (-14%) |
@@ -125,10 +125,10 @@ Paths are shortened: `tools/` and `webdriver/` are under `src/main/java/com/volt
 - **Cause, reproduced.** REPRO used an outer `div.notification` holding a `[role=alert]`, where the outer element starts as `visibility: hidden` and is revealed by a class change. The click result had no `[feedback]` line, although the toast was visible straight after. The same toast without the hidden start was reported.
   - When the wrapper's class changes, `onMutations` queues only `target.closest(FEEDBACK_SELECTOR)`, which is the wrapper.
   - `consider()` then skips the wrapper because a visible message sits inside it. The inner message is never queued.
-- **How sure is the link to SWMS?** The nested shape is confirmed by Playwright's saved snapshot and the `.notification-container` in S#33. The hidden start is inferred, because nobody captured the app's CSS.
+- **How sure is the link to the test app?** The nested shape is confirmed by Playwright's saved snapshot and the `.notification-container` in S#33. The hidden start is inferred, because nobody captured the app's CSS.
 - **Change.** In `onMutations`, for an attribute change, also queue the matching elements inside the changed element. The "innermost wins" rule then picks the right one.
 - **Affected.** `feedback-observer.js`.
-- **Verify.** Add a case to `tools/ChromeFeedbackIntegrationTest` with a nested toast revealed by a class change on its wrapper. The existing class-change test has no nested message, which is why it passes. Then confirm on SWMS.
+- **Verify.** Add a case to `tools/ChromeFeedbackIntegrationTest` with a nested toast revealed by a class change on its wrapper. The existing class-change test has no nested message, which is why it passes. Then confirm on the test app.
 - **AGENTS.md.** No conflict. Reporting only, and it isn't part of the `Waits` helper.
 
 ### 2. Stop reporting loading spinners as feedback to assert
@@ -161,11 +161,11 @@ Paths are shortened: `tools/` and `webdriver/` are under `src/main/java/com/volt
 
 - **Problem.** About five suggestions were rewritten by hand:
   - **Duplicate ids.** S#36 suggested a class matching 9 elements, and S#20 one matching 21, where `input#batchNumber` and `.modal.show input#jobCode` work. REPRO shows the same.
-  - **Container text.** S#42 suggested `//tr[normalize-space()='C874312View & EditDelete...']`, and S#23 did the same for a menu. That breaks when any cell changes.
+  - **Container text.** S#42 suggested `//tr[normalize-space()='C104312View & EditDelete...']`, and S#23 did the same for a menu. That breaks when any cell changes.
 - **Change**, in `suggestCandidates`:
   1. After the bare id, add `tag#id`. The existing dialog scoping then gives `.modal.show input#jobCode`.
   2. Offer whole-text XPath only when the element has no element children, or is itself a button, link, option or similar.
-  3. For a table row, offer a row found by a short unique cell or button text, such as `//tr[.//button[normalize-space()='C874312']]`. This is optional.
+  3. For a table row, offer a row found by a short unique cell or button text, such as `//tr[.//button[normalize-space()='C104312']]`. This is optional.
 - **Affected.** `webdriver/LocatorSuggester.java` (`SUGGEST_FN`). `getPageElements`, `getPageOutline` and the `[java]` lines all use it.
 - **Verify.** `ChromeIntegrationTest`: an input sharing its id with menu buttons, inside and outside a dialog, and a row with several cells. `LocatorSuggesterTest` mocks the driver, so it can't cover the script.
 - **AGENTS.md.** No conflict.
@@ -205,7 +205,7 @@ Paths are shortened: `tools/` and `webdriver/` are under `src/main/java/com/volt
 ### 8. Report fields the app filled in during a step
 
 - **Problem.** The app generated the batch number when the prefix lost focus. No result said so, and it took S#24 and S#30 to find it. NET shows the cause: `get-next-seq1`, sent by the click on the status field (S#22).
-- **Change.** Compare the visible fields before and after an action, and report the ones the action didn't target: "`#batchNo` changed from empty to `C874312`. In the test, wait for its value." Limit it to 5, and never show a password field.
+- **Change.** Compare the visible fields before and after an action, and report the ones the action didn't target: "`#batchNo` changed from empty to `C104312`. In the test, wait for its value." Limit it to 5, and never show a password field.
 - **Affected.** A new collaborator in `webdriver/`, called from `AutoWaiter`, with its text in `tools/`.
 - **Verify.** A Chrome integration test with a field filled after a request, plus a password field that must not appear.
 - **AGENTS.md.** Two constraints: skip it while an alert is open, and treat other values as possibly sensitive. It adds a script call around every action, so measure the cost first. This is the least certain item.

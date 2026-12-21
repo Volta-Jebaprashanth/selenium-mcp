@@ -6,19 +6,19 @@
 - **Date:** 2026-12-16
 - **Browser/headless:** The server didn't report the browser or the headless mode. Snapshots and console logs were written to `.playwright-mcp/` in the workspace.
 - **Start epoch:** 1797412772. **End epoch:** 1797412974. **Total wall-clock:** 202 s
-- **Final outcome:** PASS. Batch **C872315** (prefix C, status F, job code CLDOXG) was created and saved ("Saved Successfully" toast). Searching by batch number returned exactly 1 row with the matching number, status and job code.
+- **Final outcome:** PASS. Batch **C102315** (prefix C, status F, job code JOB01) was created and saved ("Saved Successfully" toast). Searching by batch number returned exactly 1 row with the matching number, status and job code.
 - **/context and /cost:** USER TO FILL
 
 ## 1. Step summary table
 | Step | Result (pass/fail) | Seconds | Browser tool calls | Failed calls | Inspection calls before first action | Notes |
 |---|---|---|---|---|---|---|
 | 1 Open app | pass | 45 | 2 (#1–2) | 0 | 0 | `navigate` saved the snapshot to a .yml file rather than returning it, so a second `snapshot` call was needed to see the login form |
-| 2 Log in | pass | 11 | 2 (#3–4) | 0 | 0 | `fill_form` + `click` by ref. The URL changed to `#/swms/appinfo`, but the result gave no other sign that login succeeded |
+| 2 Log in | pass | 11 | 2 (#3–4) | 0 | 0 | `fill_form` + `click` by ref. The URL changed to `#/app/home`, but the result gave no other sign that login succeeded |
 | 3 Menu navigation | pass | 14 | 6 (#5–10) | 0 | 1 | `find` → `click` for each of the 3 levels. `find` was cheap and precise |
 | 4 Plus icon | pass | 16 | 5 (#11–15) | 1 (#12) | 4 | The plus icon is **missing from the accessibility snapshot** (it's an `<img>` with no alt). Found it with `evaluate` over the DOM: `img#addNew-button[title="Add New"]` |
 | 5 Fill + save | pass | 47 | 14 (#16–29) | 1 (#23) | 3 | No Save control in the dialog snapshot either (`img#save-button`). Duplicate `id="jobCode"` caused a strict-mode error. One oversized `evaluate` output (~17.5k chars, my query) |
 | 6 Close + search | pass | 24 | 6 (#30–35) | 1 (#33) | 0 | Duplicate `id="batchNumber"` on 100 dropdown items caused a strict-mode error. Fixed with `input#batchNumber` |
-| 7 Verify | pass | 39 | 2 (#36–37) | 0 | n/a (all inspection) | Table snapshot showed 1 row: C872315 / F / 0 / CLDOXG / 12/16/26 |
+| 7 Verify | pass | 39 | 2 (#36–37) | 0 | n/a (all inspection) | Table snapshot showed 1 row: C102315 / F / 0 / JOB01 / 12/16/26 |
 | Pre-step-1 | n/a | 6 | 0 | 0 | n/a | 1 `ToolSearch` to load 13 of the deferred Playwright tool schemas |
 
 Seconds are measured between `date` calls, so they include my reasoning time.
@@ -42,13 +42,13 @@ Seconds are measured between `date` calls, so they include my reasoning time.
 | 1 | 1 | browser_navigate | app URL | ~520 | ✅ | Snapshot only as a file link (`.playwright-mcp/page-*.yml`) |
 | 2 | 1 | browser_snapshot | full page | ~480 | ✅ | Login form: textbox "UserID" e15, "Password" e18, button "Login" e21 |
 | 3 | 2 | browser_fill_form | e15=<test-user>, e18=****** | ~200 | ✅ | Echoed `getByRole('textbox',{name:'Password'}).fill('…')` with the **plain-text password** in the output |
-| 4 | 2 | browser_click | e21 Login | ~480 | ✅ | URL → `#/swms/appinfo` |
+| 4 | 2 | browser_click | e21 Login | ~480 | ✅ | URL → `#/app/home` |
 | 5 | 3 | browser_find | text "Labor" | ~500 | ✅ | listitem e55 |
 | 6 | 3 | browser_click | e55 | ~470 | ✅ | Expanded submenu (no snapshot inline) |
 | 7 | 3 | browser_find | text "Supervisor" | ~520 | ✅ | listitem e224 |
 | 8 | 3 | browser_click | e224 | ~470 | ✅ | |
 | 9 | 3 | browser_find | text "Current Batches" | ~600 | ✅ | listitem e237 |
-| 10 | 3 | browser_click | e237 | ~500 | ✅ | URL → `#/swms/labor/supervisor/currentbatches` |
+| 10 | 3 | browser_click | e237 | ~500 | ✅ | URL → `#/app/labor/supervisor/currentbatches` |
 | 11 | 4 | browser_find | regex `/add\|plus\|create\|new/i` | ~60 | ⚠️ | No matches. The icon has no accessible name |
 | 12 | 4 | browser_snapshot | target "main" | ~50 | ❌ | `"main" does not match any elements` (no `<main>` landmark) |
 | 13 | 4 | browser_snapshot | full page | ~5,800 | ✅ | No plus icon. Only the `img [aria-hidden]` back chevron in the header |
@@ -62,20 +62,20 @@ Seconds are measured between `date` calls, so they include my reasoning time.
 | 21 | 5 | browser_snapshot | target e469 | ~1,000 | ✅ | menu: A-ACTIVE, C-COMPLETED, F-FUTURE, M-MERGED (menuitems) |
 | 22 | 5 | browser_click | e786 "F - FUTURE" | ~460 | ✅ | |
 | 23 | 5 | browser_click | `input#jobCode` | ~550 | ❌ | Strict mode: 2 inputs with `id=jobCode` (search panel + dialog). Error listed both with classes, so it was easy to act on |
-| 24 | 5 | browser_click | `input#jobCode.swms-labor-batch-input` | ~470 | ✅ | Retry of #23 |
-| 25 | 5 | browser_find | regex `/menuitem/`, max 2 | ~1,100 | ✅ | 148 matches. First items: CLDNOR-EYNYXR, CLDOXG-COOLER LOADER, … |
-| 26 | 5 | browser_click | e795 "CLDOXG-COOLER LOADER" | ~470 | ✅ | |
-| 27 | 5 | browser_evaluate | read input values | ~400 | ✅ | batchPrefix=**C** (upper-cased by the app), status=F, **batchNo=C872315** (generated before Save), jobCode=CLDOXG |
+| 24 | 5 | browser_click | `input#jobCode.app-labor-batch-input` | ~470 | ✅ | Retry of #23 |
+| 25 | 5 | browser_find | regex `/menuitem/`, max 2 | ~1,100 | ✅ | 148 matches. First items: JOB02-OTHER JOB, JOB01-SAMPLE JOB, … |
+| 26 | 5 | browser_click | e795 "JOB01-SAMPLE JOB" | ~470 | ✅ | |
+| 27 | 5 | browser_evaluate | read input values | ~400 | ✅ | batchPrefix=**C** (upper-cased by the app), status=F, **batchNo=C102315** (generated before Save), jobCode=JOB01 |
 | 28 | 5 | browser_click | `#save-button` | ~520 | ✅ | No result info in the response except "new console entries" |
-| 29 | 5 | browser_find | regex success/saved/error/C872315 | ~900 | ✅ | `alert` "Saved Successfully"; dialog re-rendered (new refs) showing BATCH C872315 |
+| 29 | 5 | browser_find | regex success/saved/error/C102315 | ~900 | ✅ | `alert` "Saved Successfully"; dialog re-rendered (new refs) showing BATCH C102315 |
 | 30 | 6 | browser_click | `[role=dialog] #close-button` | ~470 | ✅ | |
 | 31 | 6 | browser_find | regex dialog/BATCH NUMBER, max 2 | ~900 | ⚠️ | Inconclusive: 3 matches, 2 shown; couldn't tell if the dialog was gone |
 | 32 | 6 | browser_evaluate | count dialogs + search input ids | ~800 | ✅ | dialogs=0; search inputs `#batchNumber`, `#jobCode`, …; SEARCH button has no id |
 | 33 | 6 | browser_type | `#batchNumber` | ~1,600 | ❌ | Strict mode: 101 elements with `id=batchNumber` (input + 100 dropdown menuitem buttons) |
-| 34 | 6 | browser_type | `input#batchNumber` = C872315 | ~100 | ✅ | Retry of #33 |
+| 34 | 6 | browser_type | `input#batchNumber` = C102315 | ~100 | ✅ | Retry of #33 |
 | 35 | 6 | browser_click | e340 SEARCH | ~470 | ✅ | |
-| 36 | 7 | browser_snapshot | target e346 (table) | ~2,300 | ✅ | 1 row: C872315, F, 0, CLDOXG, 12/16/26 |
-| 37 | 7 | browser_evaluate | row structure | ~900 | ✅ | Real `TABLE.condensed-table > TBODY > TR > TD`; 1 row in tbody; batch number is inside a nested `button.swms-po-button-status-button` |
+| 36 | 7 | browser_snapshot | target e346 (table) | ~2,300 | ✅ | 1 row: C102315, F, 0, JOB01, 12/16/26 |
+| 37 | 7 | browser_evaluate | row structure | ~900 | ✅ | Real `TABLE.condensed-table > TBODY > TR > TD`; 1 row in tbody; batch number is inside a nested `button.app-po-button-status-button` |
 
 ## 4. Locators
 | Element | Locator used in session | Locator for the Java test | Strategy | Unique? | Stability 1-5 + why |
@@ -88,15 +88,15 @@ Seconds are measured between `date` calls, so they include my reasoning time.
 | Batch prefix | `#batchPrefix` | `By.id("batchPrefix")` | id | yes | 5 |
 | Batch status input | `input#status` | `[role='dialog'] input#status` | css | yes in dialog (I didn't check whether the search panel has `#status`, so I scoped it to the dialog) | 4 |
 | Status option F | ref e786 (menuitem "F - FUTURE") | `//*[@role='dialog']//*[@role='menuitem'][normalize-space()='F - FUTURE']` | xpath/text | yes | 3. Assumes the accessible name is the element text (not a title attribute) |
-| Job code input | `input#jobCode.swms-labor-batch-input` | `[role='dialog'] input#jobCode` | css | yes when scoped (page has 2 inputs + many buttons with `id=jobCode`) | 3. **Duplicate ids** on the page; scoping needed |
-| Job code option | ref e795 (menuitem "CLDOXG-COOLER LOADER") | `//*[@role='dialog']//*[@role='menuitem'][starts-with(normalize-space(),'CLDOXG')]` | xpath/text | yes | 3. Test data dependency on job code CLDOXG existing |
+| Job code input | `input#jobCode.app-labor-batch-input` | `[role='dialog'] input#jobCode` | css | yes when scoped (page has 2 inputs + many buttons with `id=jobCode`) | 3. **Duplicate ids** on the page; scoping needed |
+| Job code option | ref e795 (menuitem "JOB01-SAMPLE JOB") | `//*[@role='dialog']//*[@role='menuitem'][starts-with(normalize-space(),'JOB01')]` | xpath/text | yes | 3. Test data dependency on job code JOB01 existing |
 | Generated batch number | evaluate `input#batchNo` value | `[role='dialog'] input#batchNo` (read `value`) | css | yes | 5 |
 | Save icon | `#save-button` | `[role='dialog'] #save-button` | css | yes | 5 |
 | Saved toast | find → `alert` "Saved Successfully" | `//*[@role='alert'][contains(normalize-space(),'Saved Successfully')]` | xpath | yes | 4 |
 | Close icon | `[role=dialog] #close-button` | `[role='dialog'] #close-button` | css | yes when scoped (page header has a hidden `#close-button` too) | 4 |
 | Batch number search input | `input#batchNumber` | `input#batchNumber` | css | yes with tag (100 dropdown buttons also have `id=batchNumber`) | 3. `By.id` would match the first in document order, which may be the input but relies on DOM order |
 | SEARCH button | ref e340 | `//button[normalize-space()='SEARCH']` | xpath/text | yes in session | 4. No id |
-| Result row | ref e2203 (row) | `//table[contains(@class,'condensed-table')]/tbody/tr[.//button[contains(@class,'swms-po-button-status-button') and normalize-space()='C872315']]` | xpath | yes | 4 |
+| Result row | ref e2203 (row) | `//table[contains(@class,'condensed-table')]/tbody/tr[.//button[contains(@class,'app-po-button-status-button') and normalize-space()='C102315']]` | xpath | yes | 4 |
 | Row cells (status, job code) | snapshot cells | `./td[3]`, `./td[5]` relative to the row | xpath | yes | 3. Column-position based; confirmed TD order via #37 |
 | Loading spinner | `.loader-icon` (seen in #14, hidden) | `.loader-icon` | css | assumed | 2. **Never seen visible.** The wait is a guess |
 
@@ -108,7 +108,7 @@ The MCP **never told me** whether it waited. Playwright clicks auto-wait for act
 | Step | Needed a wait? | How I found out | Explicit wait in the Java test |
 |---|---|---|---|
 | 1 Open | Unknown | Guess | `visibilityOfElementLocated(userId)` |
-| 2 Login | Likely (route change) | URL changed in #4's result | `urlContains("/swms/appinfo")`, then menu item visible |
+| 2 Login | Likely (route change) | URL changed in #4's result | `urlContains("/app/home")`, then menu item visible |
 | 3 Menu | Unknown (submenu expand, maybe animated) | Guess | `elementToBeClickable` for each submenu item; `urlContains("currentbatches")` |
 | 4 Plus icon | Unknown | Guess | `elementToBeClickable(addNew)` + `visibilityOfElementLocated([role=dialog])` |
 | 5 Dropdowns | Menu open | Snapshot #21 showed `menu` after click | `elementToBeClickable(menuitem)` |
@@ -137,8 +137,8 @@ The MCP **never told me** whether it waited. Playwright clicks auto-wait for act
 ## 8. Generated Selenium Java test
 
 ```java
-// ===== src/test/java/swms/pages/BasePage.java =====
-package swms.pages;
+// ===== src/test/java/app/pages/BasePage.java =====
+package app.pages;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -173,8 +173,8 @@ public abstract class BasePage {
     }
 }
 
-// ===== src/test/java/swms/pages/LoginPage.java =====
-package swms.pages;
+// ===== src/test/java/app/pages/LoginPage.java =====
+package app.pages;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -200,13 +200,13 @@ public class LoginPage extends BasePage {
         type(userId, user);
         type(password, pass);
         clickable(loginButton).click();
-        wait.until(ExpectedConditions.urlContains("/swms/appinfo"));
+        wait.until(ExpectedConditions.urlContains("/app/home"));
         return new MainMenu(driver);
     }
 }
 
-// ===== src/test/java/swms/pages/MainMenu.java =====
-package swms.pages;
+// ===== src/test/java/app/pages/MainMenu.java =====
+package app.pages;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -231,8 +231,8 @@ public class MainMenu extends BasePage {
     }
 }
 
-// ===== src/test/java/swms/pages/CurrentBatchesPage.java =====
-package swms.pages;
+// ===== src/test/java/app/pages/CurrentBatchesPage.java =====
+package app.pages;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -269,7 +269,7 @@ public class CurrentBatchesPage extends BasePage {
 
     private By resultRow(String batchNumber) {
         return By.xpath("//table[contains(@class,'condensed-table')]/tbody/tr"
-                + "[.//button[contains(@class,'swms-po-button-status-button') and normalize-space()='"
+                + "[.//button[contains(@class,'app-po-button-status-button') and normalize-space()='"
                 + batchNumber + "']]");
     }
 
@@ -286,8 +286,8 @@ public class CurrentBatchesPage extends BasePage {
     }
 }
 
-// ===== src/test/java/swms/pages/BatchDialog.java =====
-package swms.pages;
+// ===== src/test/java/app/pages/BatchDialog.java =====
+package app.pages;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -332,14 +332,14 @@ public class BatchDialog extends BasePage {
         return this;
     }
 
-    public BatchDialog selectJobCode(String jobCode) {     // e.g. "CLDOXG"
+    public BatchDialog selectJobCode(String jobCode) {     // e.g. "JOB01"
         clickable(jobCodeInput).click();
         clickable(menuItemStartingWith(jobCode)).click();
         wait.until(ExpectedConditions.attributeToBe(jobCodeInput, "value", jobCode));
         return this;
     }
 
-    /** Batch number is generated by the app (observed before Save, e.g. C872315). */
+    /** Batch number is generated by the app (observed before Save, e.g. C102315). */
     public String generatedBatchNumber() {
         wait.until(ExpectedConditions.attributeToBeNotEmpty(visible(batchNo), "value"));
         return driver.findElement(batchNo).getAttribute("value").trim();
@@ -358,8 +358,8 @@ public class BatchDialog extends BasePage {
     }
 }
 
-// ===== src/test/java/swms/tests/CreateBatchTest.java =====
-package swms.tests;
+// ===== src/test/java/app/tests/CreateBatchTest.java =====
+package app.tests;
 
 import io.github.bonigarcia.wdm.WebDriverManager;
 import org.junit.jupiter.api.AfterEach;
@@ -368,16 +368,16 @@ import org.junit.jupiter.api.Test;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
-import swms.pages.BatchDialog;
-import swms.pages.CurrentBatchesPage;
-import swms.pages.LoginPage;
+import app.pages.BatchDialog;
+import app.pages.CurrentBatchesPage;
+import app.pages.LoginPage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreateBatchTest {
     private static final String BASE_URL =
-            "https://swms.example.com/#/";
+            "https://app.example.com/#/";
     private WebDriver driver;
 
     @BeforeEach
@@ -397,8 +397,8 @@ class CreateBatchTest {
 
     @Test
     void createFutureBatchAndFindItBySearch() {
-        String user = System.getProperty("swms.user", "<test-user>");
-        String password = System.getProperty("swms.password"); // pass with -Dswms.password=******
+        String user = System.getProperty("app.user", "<test-user>");
+        String password = System.getProperty("app.password"); // pass with -Dapp.password=******
 
         CurrentBatchesPage batches = new LoginPage(driver)
                 .open(BASE_URL)
@@ -408,7 +408,7 @@ class CreateBatchTest {
         BatchDialog dialog = batches.clickAddNew()
                 .enterPrefix("c")
                 .selectStatus("F - FUTURE")
-                .selectJobCode("CLDOXG");
+                .selectJobCode("JOB01");
 
         String batchNumber = dialog.generatedBatchNumber();
         assertTrue(batchNumber.startsWith("C"), "Batch number should start with prefix C: " + batchNumber);
@@ -418,7 +418,7 @@ class CreateBatchTest {
 
         assertEquals(1, batches.resultRows().size(), "Exactly one row expected for " + batchNumber);
         assertEquals("F", batches.statusOf(batchNumber));
-        assertEquals("CLDOXG", batches.jobCodeOf(batchNumber));
+        assertEquals("JOB01", batches.jobCodeOf(batchNumber));
     }
 }
 ```
@@ -428,10 +428,10 @@ class CreateBatchTest {
 2. **Menu items are `<li>` inside `<nav>`.** The snapshot showed role `listitem` under `navigation`, which I assumed are real tags.
 3. **Status/job-code menu items carry `role="menuitem"` with visible text** equal to the accessible name. Only confirmed for the batch-number dropdown buttons (via the #33 error HTML), not for these two menus.
 4. **`.loader-icon` invisibility wait** is defensive. I never saw the spinner visible, and the MCP didn't report any waiting.
-5. **Batch number generated before Save** (seen in #27). The test reads it before saving. I don't know whether it can change on save; the session's dialog still showed C872315 after saving (#29).
-6. **Job code CLDOXG exists** in the test site's data (site 194). That's a test-data dependency.
+5. **Batch number generated before Save** (seen in #27). The test reads it before saving. I don't know whether it can change on save; the session's dialog still showed C102315 after saving (#29).
+6. **Job code JOB01 exists** in the test site's data (site 194). That's a test-data dependency.
 7. `sendKeys` vs Playwright's `fill`. The session used `fill`, which sets the value without keystrokes. I assume `sendKeys("c")` triggers the same batch-number generation.
-8. The batch-number cell text also contains hidden "View & Edit / Delete" menu text (#37), so the row is matched on the inner `button.swms-po-button-status-button` text, not on `td[2]` text.
+8. The batch-number cell text also contains hidden "View & Edit / Delete" menu text (#37), so the row is matched on the inner `button.app-po-button-status-button` text, not on `td[2]` text.
 9. "Exactly one row" relies on the search filtering on an exact batch number (true in the session, 1 row).
 10. No wait reports or code snippets were used; playwright-mcp offers none.
 

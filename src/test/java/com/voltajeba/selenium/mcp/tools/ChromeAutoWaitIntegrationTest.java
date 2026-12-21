@@ -67,7 +67,7 @@ class ChromeAutoWaitIntegrationTest {
               <button id="hang" onclick="fetch('/api/hang?token=secret')">Hang</button>
               <button id="fade" onclick="document.getElementById('box').classList.add('on')">Fade</button>
               <button id="nothing">Nothing</button>
-              <button id="route" onclick="location.hash = '#/swms/appinfo'">Route</button>
+              <button id="route" onclick="location.hash = '#/app/home'">Route</button>
               <button id="routeLater" onclick="fetch('/api/slow').then(() => location.hash = '#/later')">Later</button>
               <div id="box">box</div>
               <div id="spinner"></div>
@@ -222,9 +222,9 @@ class ChromeAutoWaitIntegrationTest {
     void aRouteChangeIsReportedWithItsWait() {
         String result = new BrowserTools(sessions).click("id", "route", null, null, null);
 
-        assertTrue(result.contains("\n[url] URL changed to " + baseUrl + "/#/swms/appinfo. To wait for it, or check "
+        assertTrue(result.contains("\n[url] URL changed to " + baseUrl + "/#/app/home. To wait for it, or check "
                 + "it, in the test: new WebDriverWait(driver, Duration.ofSeconds(10))"
-                + ".until(ExpectedConditions.urlContains(\"#/swms/appinfo\"));"), result);
+                + ".until(ExpectedConditions.urlContains(\"#/app/home\"));"), result);
     }
 
     @Test

@@ -72,7 +72,7 @@ class ChromeIntegrationTest {
             </body></html>
             """;
 
-    // The SWMS trap: a "Saved Successfully" toast over the popup's save icon. A modal backdrop is not transient.
+    // A trap seen in a real app: a "Saved Successfully" toast over the popup's save icon. A modal backdrop is not transient.
     private static final String TOAST_PAGE = """
             <!doctype html><html><head><link rel="icon" href="data:,"><title>toast</title></head><body>
               <img id="save-button" title="Save" src="data:," onclick="window.clicked='save'"
@@ -90,7 +90,7 @@ class ChromeIntegrationTest {
             </body></html>
             """;
 
-    // The SWMS trap: a search panel and a popup both have #jobCode, and By.id finds the one behind first.
+    // A trap seen in a real app: a search panel and a popup both have #jobCode, and By.id finds the one behind first.
     private static final String MODAL_PAGE = """
             <!doctype html><html><head><link rel="icon" href="data:,"><title>modal</title></head><body>
               <div class="card"><input id="jobCode" class="search"></div>

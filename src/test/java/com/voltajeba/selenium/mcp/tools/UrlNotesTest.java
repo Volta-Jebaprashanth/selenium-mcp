@@ -12,12 +12,12 @@ class UrlNotesTest {
 
     @Test
     void aHashRouteIsWaitedForByItsFragment() {
-        String note = UrlNotes.of(change("https://swms.test/index.html#/login",
-                "https://swms.test/index.html#/swms/appinfo"));
+        String note = UrlNotes.of(change("https://app.test/index.html#/login",
+                "https://app.test/index.html#/app/home"));
 
-        assertEquals("\n[url] URL changed to https://swms.test/index.html#/swms/appinfo. To wait for it, or check it, "
+        assertEquals("\n[url] URL changed to https://app.test/index.html#/app/home. To wait for it, or check it, "
                 + "in the test: new WebDriverWait(driver, Duration.ofSeconds(10))"
-                + ".until(ExpectedConditions.urlContains(\"#/swms/appinfo\"));", note);
+                + ".until(ExpectedConditions.urlContains(\"#/app/home\"));", note);
     }
 
     @Test

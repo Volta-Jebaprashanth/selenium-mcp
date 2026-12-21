@@ -6,7 +6,7 @@
 - **Date:** 2026-12-16
 - **Browser:** Chrome, headed (not headless), window 1920x1080. Auto-wait on as the server instructions recommend: `networkIdleMillis=500`, `animationIdleMillis=300`, no implicit wait.
 - **Epochs:** start `1797412252`, end `1797412429`. **Total wall-clock: 177 s.** The end epoch was taken after the last browser call. Writing the Java test and this file (step 8's authoring part) is not in that number.
-- **Final outcome: PASS.** Batch **C872314** (prefix C, status F, job code CLDOXG) was created, saved ("Saved Successfully" toast) and found by Batch Number search. I checked the exact row (batch number + status + job code) with a visible-only XPath. The Java test was written but **not run**.
+- **Final outcome: PASS.** Batch **C102314** (prefix C, status F, job code JOB01) was created, saved ("Saved Successfully" toast) and found by Batch Number search. I checked the exact row (batch number + status + job code) with a visible-only XPath. The Java test was written but **not run**.
 - /context and /cost: **USER TO FILL**
 
 ## 1. Step summary table
@@ -48,8 +48,8 @@
 | 8 | 3 | takeScreenshot | viewport | image+300 | yes | Showed login page still displayed |
 | 9 | 3 | getPageElements | buttons/alerts/spinners | 280 | yes | `#LoginSignIn` now `disabled`, `enabled:false`: login in progress |
 | 10 | 3 | waitForVisible | xpath text()='Labor', 60 s | 25 | yes | Recovery wait |
-| 11 | 3 | getPageElements | Labor + ancestors | 1,000 | yes | `a.nav-link` inside `ul.swms-nav-menu` |
-| 12 | 3 | getCurrentUrl | – | 90 | yes | `#/swms/appinfo` |
+| 11 | 3 | getPageElements | Labor + ancestors | 1,000 | yes | `a.nav-link` inside `ul.app-nav-menu` |
+| 12 | 3 | getCurrentUrl | – | 90 | yes | `#/app/home` |
 | 13 | 3 | click | xpath Labor nav-link | 230 | yes | 3 animations |
 | 14 | 3 | getPageElements | Supervisor/Current Batches + ancestors | 1,000 | yes | Only Supervisor present (submenu collapsed) |
 | 15 | 3 | click | xpath Supervisor in sub-menu | 280 | yes | 5 animations |
@@ -62,7 +62,7 @@
 | 22 | 4 | click | id=addNew-button | 230 | yes | 4 requests, 16 animations |
 | 23 | 5 | takeScreenshot | viewport | image+300 | yes | Batch modal visible |
 | 24 | 5 | getPageElements | xpath labels in "modal" + ancestors + siblings | 8,500 | partly | Filter leaked to `body.modal-open`; but `coveredBy` flags showed which labels were behind the modal |
-| 25 | 5 | getPageElements | `.swms-labor-batch-modal input, …` | 4,200 | yes | `#batchPrefix`, `#status`, `#jobCode`, `#batchNo` (disabled) etc. |
+| 25 | 5 | getPageElements | `.app-labor-batch-modal input, …` | 4,200 | yes | `#batchPrefix`, `#status`, `#jobCode`, `#batchNo` (disabled) etc. |
 | 26 | 5 | sendKeys | id=batchPrefix, "c" | 45 | yes | No auto-wait note (nothing set off) |
 | 27 | 5 | click | id=status | 230 | yes | Opened status dropdown; 1 request |
 | 28 | 5 | getPageElements | open dropdown items in modal | 3,500 | yes | `A - ACTIVE`, `C - COMPLETED`, `F - FUTURE`, `M - MERGED` + hidden parent-batch items |
@@ -70,22 +70,22 @@
 | 30 | 5 | click | id=jobCode | 800 | **FAIL** | Click intercepted after 5 s retry: matched the search-panel `#jobCode` behind the modal, covered by modal card header. Message named the covering element |
 | 31 | 5 | getPageElements | `#jobCode, #status` | 2,400 | yes | 201 matches: ids duplicated on search panel inputs and every dropdown item |
 | 32 | 5 | getPageElements | modal-scoped `input#status/#jobCode/#batchPrefix` | 650 | yes | prefix now "C", **disabled**; status "F" |
-| 33 | 5 | click | css `.swms-labor-batch-modal input#jobCode` | 230 | yes | Retry of #30 |
-| 34 | 5 | getPageElements | `.swms-labor-batch-modal .dropdown-menu.show button[role=menuitem]` | 1,000 | yes | 148 job codes, e.g. `CLDOXG-COOLER LOADER` |
-| 35 | 5 | click | xpath open menu item starts-with 'CLDOXG' | 350 | yes | |
-| 36 | 5 | getPageElements | `.modal.show img[title], …#batchNo, …#jobCode` | 6,700 | yes | `img#save-button`, `img#close-button`; **batchNo = C872314 already filled before save**; ~5.5 k base64 |
+| 33 | 5 | click | css `.app-labor-batch-modal input#jobCode` | 230 | yes | Retry of #30 |
+| 34 | 5 | getPageElements | `.app-labor-batch-modal .dropdown-menu.show button[role=menuitem]` | 1,000 | yes | 148 job codes, e.g. `JOB01-SAMPLE JOB` |
+| 35 | 5 | click | xpath open menu item starts-with 'JOB01' | 350 | yes | |
+| 36 | 5 | getPageElements | `.modal.show img[title], …#batchNo, …#jobCode` | 6,700 | yes | `img#save-button`, `img#close-button`; **batchNo = C102314 already filled before save**; ~5.5 k base64 |
 | 37 | 5 | click | css `.modal.show #save-button` | 240 | yes | 3 requests, 21 animations |
-| 38 | 5 | takeScreenshot | viewport | image+300 | yes | "Saved Successfully" toast over the modal's save/close icons; batch C872314 |
-| 39 | 5 | getPageElements | xpath toast text \| modal batchNo | 2,700 | partly | Toast already gone (no locator for it); batchNo C872314, now disabled |
+| 38 | 5 | takeScreenshot | viewport | image+300 | yes | "Saved Successfully" toast over the modal's save/close icons; batch C102314 |
+| 39 | 5 | getPageElements | xpath toast text \| modal batchNo | 2,700 | partly | Toast already gone (no locator for it); batchNo C102314, now disabled |
 | 40 | 6 | click | css `.modal.show #close-button` | 240 | yes | No covered-retry reported (toast gone by then) |
 | 41 | 6 | elementExists | css `.modal.show` | 5 | yes | false: modal closed |
-| 42 | 6 | getPageElements | `#swms-labor-search-card input, button` | 3,600 | yes | Search inputs + SEARCH button |
-| 43 | 6 | sendKeys | css `#swms-labor-search-card input#batchNumber`, C872314 | 240 | yes | |
+| 42 | 6 | getPageElements | `#app-labor-search-card input, button` | 3,600 | yes | Search inputs + SEARCH button |
+| 43 | 6 | sendKeys | css `#app-labor-search-card input#batchNumber`, C102314 | 240 | yes | |
 | 44 | 6 | click | css SEARCH button | 250 | yes | 1 request, 26 animations |
-| 45 | 7 | getPageElements | `table.condensed-table tbody tr` descendants | 900 | yes | 1 row: F / 0 / CLDOXG / 12/16/26 |
-| 46 | 7 | getText | css `tbody tr td:nth-child(2)` | 7 | yes | "C872314" |
-| 47 | 7 | elementExists | xpath row with `td[2]='C872314'` | 5 | no (false) | Cell contains a hidden dropdown menu, so `normalize-space()` of the td isn't just the number |
-| 48 | 7 | getPageElements | td[2] descendants | 800 | yes | Batch number is `button.swms-po-button-status-button` |
+| 45 | 7 | getPageElements | `table.condensed-table tbody tr` descendants | 900 | yes | 1 row: F / 0 / JOB01 / 12/16/26 |
+| 46 | 7 | getText | css `tbody tr td:nth-child(2)` | 7 | yes | "C102314" |
+| 47 | 7 | elementExists | xpath row with `td[2]='C102314'` | 5 | no (false) | Cell contains a hidden dropdown menu, so `normalize-space()` of the td isn't just the number |
+| 48 | 7 | getPageElements | td[2] descendants | 800 | yes | Batch number is `button.app-po-button-status-button` |
 | 49 | 7 | elementExists | corrected xpath (button text + status + job code), visibleOnly | 4 | yes | **true**: assertion passes |
 | 50 | 8 | getWaitReport | – | 2,600 | yes | 16 of 17 actions need a wait |
 | 51 | 8 | getWaitCodeSnippets | – | 13,500 | yes | `Waits` helper class |
@@ -98,23 +98,23 @@
 | Password | id=password | `By.id("password")` | id | yes | 5 |
 | Login button | id=LoginSignIn | `By.id("LoginSignIn")` | id | yes | 5 |
 | Labor menu | xpath `//a[contains(@class,'nav-link') and normalize-space()='Labor']` | same | xpath/text | yes | 3: text-based, breaks on relabel/i18n |
-| Supervisor menu | xpath `//ul[contains(@class,'swms-nav-sub-menu')]//a[contains(@class,'nav-link') and normalize-space()='Supervisor']` | same | xpath/text | yes (once Labor open) | 3 |
+| Supervisor menu | xpath `//ul[contains(@class,'app-nav-sub-menu')]//a[contains(@class,'nav-link') and normalize-space()='Supervisor']` | same | xpath/text | yes (once Labor open) | 3 |
 | Current Batches | xpath `//a[contains(@class,'sub-link') and normalize-space()='Current Batches']` | same | xpath/text | yes | 3 |
 | Plus icon | id=addNew-button | `By.id("addNew-button")` | id | yes (on this page) | 4: id, but generic header-button id may repeat in nested headers |
-| Batch prefix | id=batchPrefix | `By.cssSelector(".swms-labor-batch-modal input#batchPrefix")` | css | yes when scoped | 4 |
-| Batch status input | id=status (worked: first match happened to be the modal's) | `By.cssSelector(".swms-labor-batch-modal input#status")` | css | **only when scoped**: ids are duplicated | 3: relying on duplicate ids + container class |
-| Status option F | xpath `//div[contains(@class,'swms-labor-batch-modal')]//button[@role='menuitem' and normalize-space()='F - FUTURE']` | same | xpath/text | yes | 3: display text |
-| Job code input | id=jobCode → **failed**; css `.swms-labor-batch-modal input#jobCode` | css as used | css | only when scoped | 3 |
-| Job code option | xpath `…//div[contains(@class,'dropdown-menu') and contains(@class,'show')]//button[@role='menuitem' and starts-with(normalize-space(),'CLDOXG')]` | same, but scoped to the modal | xpath | yes | 2: depends on test data CLDOXG existing |
-| Generated batch no. | css `.modal.show input#batchNo` | `By.cssSelector(".swms-labor-batch-modal input#batchNo")` | css | yes when scoped | 4 |
+| Batch prefix | id=batchPrefix | `By.cssSelector(".app-labor-batch-modal input#batchPrefix")` | css | yes when scoped | 4 |
+| Batch status input | id=status (worked: first match happened to be the modal's) | `By.cssSelector(".app-labor-batch-modal input#status")` | css | **only when scoped**: ids are duplicated | 3: relying on duplicate ids + container class |
+| Status option F | xpath `//div[contains(@class,'app-labor-batch-modal')]//button[@role='menuitem' and normalize-space()='F - FUTURE']` | same | xpath/text | yes | 3: display text |
+| Job code input | id=jobCode → **failed**; css `.app-labor-batch-modal input#jobCode` | css as used | css | only when scoped | 3 |
+| Job code option | xpath `…//div[contains(@class,'dropdown-menu') and contains(@class,'show')]//button[@role='menuitem' and starts-with(normalize-space(),'JOB01')]` | same, but scoped to the modal | xpath | yes | 2: depends on test data JOB01 existing |
+| Generated batch no. | css `.modal.show input#batchNo` | `By.cssSelector(".app-labor-batch-modal input#batchNo")` | css | yes when scoped | 4 |
 | Save icon | css `.modal.show #save-button` | `By.cssSelector(".modal.show img#save-button")` | css | yes | 4 |
 | Close icon | css `.modal.show #close-button` | `By.cssSelector(".modal.show img#close-button")` | css | yes when scoped (page header has one too) | 4 |
 | Modal | css `.modal.show` | same | css | yes | 4: Bootstrap class |
-| Search: batch number | css `#swms-labor-search-card input#batchNumber` | same | css | yes when scoped (dropdown items also `id=batchNumber`) | 4 |
-| Search button | css `#swms-labor-search-card button.swms-generate-ndm-button` | same | css | yes | 3: styling class name |
-| Result row | xpath `//table[contains(@class,'condensed-table')]//tbody/tr[.//button[contains(@class,'swms-po-button-status-button') and normalize-space()='C872314'] and td[3][normalize-space()='F'] and td[5][normalize-space()='CLDOXG']]` | same, parameterised | xpath | yes | 2: column positions + styling classes |
+| Search: batch number | css `#app-labor-search-card input#batchNumber` | same | css | yes when scoped (dropdown items also `id=batchNumber`) | 4 |
+| Search button | css `#app-labor-search-card button.app-search-button` | same | css | yes | 3: styling class name |
+| Result row | xpath `//table[contains(@class,'condensed-table')]//tbody/tr[.//button[contains(@class,'app-po-button-status-button') and normalize-space()='C102314'] and td[3][normalize-space()='F'] and td[5][normalize-space()='JOB01']]` | same, parameterised | xpath | yes | 2: column positions + styling classes |
 
-**Translatability:** Every locator was a native Selenium strategy (id/css/xpath), and the tool echoed it in `By.*` form (the wait report lists `By.id: …`, `By.cssSelector: …`), so it went straight into Java with no translation. The effort went elsewhere: the app reuses ids (`jobCode`, `status`, `batchNumber`, `swms-overview-dropdown-btn`, `close-button`) on the search panel, the modal and every dropdown item, so most ids had to be scoped to a container. `getPageElements` showed this clearly through `totalMatches`, `visible` and `coveredBy`. It took 2 extra inspection calls (#31, #32) and 1 failed click to learn it.
+**Translatability:** Every locator was a native Selenium strategy (id/css/xpath), and the tool echoed it in `By.*` form (the wait report lists `By.id: …`, `By.cssSelector: …`), so it went straight into Java with no translation. The effort went elsewhere: the app reuses ids (`jobCode`, `status`, `batchNumber`, `app-overview-dropdown-btn`, `close-button`) on the search panel, the modal and every dropdown item, so most ids had to be scoped to a container. `getPageElements` showed this clearly through `totalMatches`, `visible` and `coveredBy`. It took 2 extra inspection calls (#31, #32) and 1 failed click to learn it.
 
 ## 5. Synchronization / waits
 The MCP waited after every action (network idle 500 ms + animations idle 300 ms, as configured) and reported it each time, with the exact `Waits.*` call to put in the test. I used `getWaitReport` and `getWaitCodeSnippets`; the test below uses the helper it generated.
@@ -138,9 +138,9 @@ The only waiting it did beyond the configured strategy was the covered-element r
 - **Login timing (steps 2–3):** the login XHR kept going past the 10 s network-idle limit. The MCP said so plainly. I moved on too quickly, then took 3 calls (#7 0 matches, #8 screenshot, #9 disabled button) to see that login was still in progress. #10 `waitForVisible` (60 s) fixed it. **5 calls.**
 - **Menu navigation:** smooth. I did one getPageElements (with ancestors) before each click to learn the menu structure: 3 inspections + 3 clicks.
 - **Plus icon:** an `<img>`, not a button. My first query (`button, [role=button], …`) returned 278 matches, mostly hidden dropdown items. I located the icon through the page-header siblings/descendants. **4 inspections.** Each icon query also dumped a few KB of inline base64 `src`.
-- **Modal + duplicate ids (job code):** `click id=jobCode` hit the search-panel input behind the modal (covered by the modal card header). After 5 s it failed with a clear message naming the covering element. `getPageElements #jobCode, #status` showed 201 matches. Scoping to `.swms-labor-batch-modal` fixed it. **3 calls** (#30–#32) + the retry.
+- **Modal + duplicate ids (job code):** `click id=jobCode` hit the search-panel input behind the modal (covered by the modal card header). After 5 s it failed with a clear message naming the covering element. `getPageElements #jobCode, #status` showed 201 matches. Scoping to `.app-labor-batch-modal` fixed it. **3 calls** (#30–#32) + the retry.
 - **Custom dropdowns (status F, job code):** a typeable input + `dropdown-menu` of `button[role=menuitem]`. Clicking the input opens it; `.dropdown-menu.show` scopes to the open one. **3 calls per dropdown** (open, inspect, pick). Typing "c" into the prefix was auto-uppercased to "C", and the field became disabled once status was chosen.
-- **Batch number appears before save:** `#batchNo` was already `C872314` before I clicked save (seen in #36). It is probably assigned once prefix/status are set; I didn't find out which action did it.
+- **Batch number appears before save:** `#batchNo` was already `C102314` before I clicked save (seen in #36). It is probably assigned once prefix/status are set; I didn't find out which action did it.
 - **Toast:** the "Saved Successfully" toast covered the modal header icons, but it had vanished before I could inspect it (#39), so I have **no locator** for it. The test confirms the save another way.
 - **Result grid assertion:** the batch-number cell also holds a hidden action dropdown. A td-text XPath returned false (#47) while `getText` (visible text) returned the number. One descendants inspection (#48) showed the inner button. **2 extra calls.**
 
@@ -156,9 +156,9 @@ Uses the `Waits` helper from `getWaitCodeSnippets` (#51) verbatim; it is not rep
 
 ```java
 // ---------- BasePage.java ----------
-package com.example.swms.pages;
+package com.example.app.pages;
 
-import com.example.swms.support.Waits;
+import com.example.app.support.Waits;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
@@ -195,9 +195,9 @@ public abstract class BasePage {
 }
 
 // ---------- LoginPage.java ----------
-package com.example.swms.pages;
+package com.example.app.pages;
 
-import com.example.swms.support.Waits;
+import com.example.app.support.Waits;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.support.ui.ExpectedConditions;
@@ -233,7 +233,7 @@ public class LoginPage extends BasePage {
 }
 
 // ---------- NavMenu.java ----------
-package com.example.swms.pages;
+package com.example.app.pages;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -242,7 +242,7 @@ public class NavMenu extends BasePage {
     static final By LABOR =
             By.xpath("//a[contains(@class,'nav-link') and normalize-space()='Labor']");
     private static final By SUPERVISOR = By.xpath(
-            "//ul[contains(@class,'swms-nav-sub-menu')]//a[contains(@class,'nav-link') and normalize-space()='Supervisor']");
+            "//ul[contains(@class,'app-nav-sub-menu')]//a[contains(@class,'nav-link') and normalize-space()='Supervisor']");
     private static final By CURRENT_BATCHES =
             By.xpath("//a[contains(@class,'sub-link') and normalize-space()='Current Batches']");
 
@@ -257,7 +257,7 @@ public class NavMenu extends BasePage {
 }
 
 // ---------- CurrentBatchesPage.java ----------
-package com.example.swms.pages;
+package com.example.app.pages;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -265,12 +265,12 @@ import org.openqa.selenium.support.ui.ExpectedConditions;
 
 public class CurrentBatchesPage extends BasePage {
     private static final By ADD_NEW = By.id("addNew-button");
-    private static final By SEARCH_CARD = By.id("swms-labor-search-card");
+    private static final By SEARCH_CARD = By.id("app-labor-search-card");
     // ids are reused by dropdown items and by the batch modal: always scope to the search card
     private static final By SEARCH_BATCH_NUMBER =
-            By.cssSelector("#swms-labor-search-card input#batchNumber");
+            By.cssSelector("#app-labor-search-card input#batchNumber");
     private static final By SEARCH_BUTTON =
-            By.cssSelector("#swms-labor-search-card button.swms-generate-ndm-button");
+            By.cssSelector("#app-labor-search-card button.app-search-button");
 
     public CurrentBatchesPage(WebDriver driver) { super(driver); }
 
@@ -293,7 +293,7 @@ public class CurrentBatchesPage extends BasePage {
     /** The batch number sits in a button inside the cell; the cell also holds a hidden action menu. */
     private static By rowFor(String batchNumber, String status, String jobCode) {
         return By.xpath("//table[contains(@class,'condensed-table')]//tbody/tr["
-                + ".//button[contains(@class,'swms-po-button-status-button') and normalize-space()='" + batchNumber + "']"
+                + ".//button[contains(@class,'app-po-button-status-button') and normalize-space()='" + batchNumber + "']"
                 + " and td[3][normalize-space()='" + status + "']"
                 + " and td[5][normalize-space()='" + jobCode + "']]");
     }
@@ -305,7 +305,7 @@ public class CurrentBatchesPage extends BasePage {
 }
 
 // ---------- BatchModal.java ----------
-package com.example.swms.pages;
+package com.example.app.pages;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -314,7 +314,7 @@ import org.openqa.selenium.support.ui.ExpectedConditions;
 
 public class BatchModal extends BasePage {
     private static final By MODAL = By.cssSelector(".modal.show");
-    private static final String BODY = ".swms-labor-batch-modal ";
+    private static final String BODY = ".app-labor-batch-modal ";
     private static final By PREFIX = By.cssSelector(BODY + "input#batchPrefix");
     private static final By STATUS = By.cssSelector(BODY + "input#status");
     private static final By JOB_CODE = By.cssSelector(BODY + "input#jobCode");
@@ -331,7 +331,7 @@ public class BatchModal extends BasePage {
     }
 
     private static By openMenuItem(String predicate) {
-        return By.xpath("//div[contains(@class,'swms-labor-batch-modal')]"
+        return By.xpath("//div[contains(@class,'app-labor-batch-modal')]"
                 + "//div[contains(@class,'dropdown-menu') and contains(@class,'show')]"
                 + "//button[@role='menuitem' and " + predicate + "]");
     }
@@ -349,7 +349,7 @@ public class BatchModal extends BasePage {
         return this;
     }
 
-    /** jobCode is the code before the dash, e.g. "CLDOXG" (option text "CLDOXG-COOLER LOADER"). */
+    /** jobCode is the code before the dash, e.g. "JOB01" (option text "JOB01-SAMPLE JOB"). */
     public BatchModal selectJobCode(String jobCode) {
         click(JOB_CODE);
         click(openMenuItem("starts-with(normalize-space(),'" + jobCode + "')"));
@@ -377,12 +377,12 @@ public class BatchModal extends BasePage {
 }
 
 // ---------- CreateFutureBatchTest.java ----------
-package com.example.swms.tests;
+package com.example.app.tests;
 
-import com.example.swms.pages.BatchModal;
-import com.example.swms.pages.CurrentBatchesPage;
-import com.example.swms.pages.LoginPage;
-import com.example.swms.support.Waits;
+import com.example.app.pages.BatchModal;
+import com.example.app.pages.CurrentBatchesPage;
+import com.example.app.pages.LoginPage;
+import com.example.app.support.Waits;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -394,10 +394,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreateFutureBatchTest {
     private static final String BASE_URL =
-            System.getProperty("swms.url", "https://swms.example.com/#/");
-    private static final String USER = System.getProperty("swms.user", "<test-user>");
-    private static final String PASSWORD = System.getProperty("swms.password");   // never hard-code
-    private static final String JOB_CODE = "CLDOXG";
+            System.getProperty("app.url", "https://app.example.com/#/");
+    private static final String USER = System.getProperty("app.user", "<test-user>");
+    private static final String PASSWORD = System.getProperty("app.password");   // never hard-code
+    private static final String JOB_CODE = "JOB01";
 
     private WebDriver driver;
 
@@ -441,11 +441,11 @@ class CreateFutureBatchTest {
 2. After login, `Waits.afterAction` is replaced by an explicit wait for the Labor link, because the network never went idle (report #50 item 4 recommends `ignoreUrls`; I didn't find out which URL was still in flight).
 3. "Save succeeded" = `#batchNo` filled **and disabled**, seen once (#39). The toast locator is unknown because it disappeared before inspection.
 4. `Waits.clickable(CLOSE)` waits out the toast. I saw the toast covering the icon in a screenshot but never saw a click on it intercepted.
-5. Job code `CLDOXG` exists in every environment the test runs against (test data).
+5. Job code `JOB01` exists in every environment the test runs against (test data).
 6. Result grid column positions (td[3] = status, td[5] = job code) stay as seen.
 7. The status input's value becomes the single letter ("F") after selection, as seen in #32.
-8. Duplicate ids on the page stay duplicated, so every locator is scoped to `.swms-labor-batch-modal` / `#swms-labor-search-card`.
-9. The `Waits` helper class from `getWaitCodeSnippets` is placed in `com.example.swms.support` unchanged.
+8. Duplicate ids on the page stay duplicated, so every locator is scoped to `.app-labor-batch-modal` / `#app-labor-search-card`.
+9. The `Waits` helper class from `getWaitCodeSnippets` is placed in `com.example.app.support` unchanged.
 10. JUnit 5 + Selenium Manager (Selenium 4.6+) resolves chromedriver.
 11. The test was not executed.
 

@@ -46,12 +46,12 @@ Do 1–4 first: they are small, and they fix or expose code that already exists.
 - [ ] **1. Report toasts nested in a wrapper that is revealed later.** *(S#31–S#34)*
   - **Problem:** the "Saved Successfully" toast was on screen in S#32, but neither S#31 nor S#34 reported it. The generated test has no toast assertion. Playwright found it as `role=alert` (P#29).
   - **Cause:** in `feedback-observer.js`, an attribute change queues only `target.closest(FEEDBACK_SELECTOR)`, which looks upwards. When a `.notification` wrapper is revealed, only the wrapper is queued, and `consider()` then skips it because a visible message sits inside it. The inner message is never queued. The analysis reproduced this on a local page.
-  - **Not confirmed:** that SWMS reveals its toast this way. The nesting was seen there, but the hidden start is inferred.
+  - **Not confirmed:** that the test app reveals its toast this way. The nesting was seen there, but the hidden start is inferred.
   - **Fix:** in `onMutations`, for an attribute change, also queue the matching elements inside the changed element. This also covers a wrapper that doesn't match the selector itself, such as `.notification-container`.
   - **Watch for:**
     - A class change on `<body>` (Bootstrap's `modal-open`) will now queue every message on the page. Where the observer was installed after the page loaded (Firefox, attached browsers), an old, already visible `.alert` must not be reported as new.
     - A toast whose reveal is itself a CSS transition may still count as hidden when the mutation fires, and nothing looks at it again. Test this case too. If it fails, re-check the hidden candidates in `take()`.
-  - **Test:** `ChromeFeedbackIntegrationTest`: a nested toast revealed by a class change on its wrapper, the same with a transition, and an old alert that stays unreported when `<body>` changes class. Then confirm on SWMS.
+  - **Test:** `ChromeFeedbackIntegrationTest`: a nested toast revealed by a class change on its wrapper, the same with a transition, and an old alert that stays unreported when `<body>` changes class. Then confirm on the test app.
 
 - [ ] **2. Don't suggest asserting on loading spinners.** *(S#6, S#13, S#22, S#25, S#29, S#31, S#34, S#39, S#40)*
   - **Problem:** a `role=status` spinner gets a `textToBePresentInElementLocated(..., "Loading...")` wait. That is harmful in a test, because the spinner can be gone before the wait starts. It came back on 9 results. `FeedbackNotes.of` also gives advice only for the first message, so a spinner can take that place from a real toast.
@@ -75,11 +75,11 @@ Do 1–4 first: they are small, and they fix or expose code that already exists.
 - [ ] **4. Suggest better `by` locators.** *(S#20, S#23, S#36, S#42)*
   - **Problem:** about five suggestions had to be rewritten by hand.
     - **Repeated ids:** S#36 suggested a class matching 9 elements and S#20 one matching 21, where `input#batchNumber` and `.modal.show input#jobCode` work.
-    - **Container text:** S#42 suggested `//tr[normalize-space()='C874312View & EditDelete…']`, and S#23 did the same for a menu. That breaks when any cell changes.
+    - **Container text:** S#42 suggested `//tr[normalize-space()='C104312View & EditDelete…']`, and S#23 did the same for a menu. That breaks when any cell changes.
   - **Fix**, in `suggestCandidates` (`webdriver/LocatorSuggester.java`):
     1. Add `tag#id` right after the bare id. The existing scoping then also tries it inside the dialog. Escape the id with `CSS.escape`.
     2. Offer whole-text XPath only when the element has no element children, or is itself a button, link, option or similar.
-    3. Optional: for a table row, offer a row found by a short unique cell or button text, e.g. `//tr[.//button[normalize-space()='C874312']]`.
+    3. Optional: for a table row, offer a row found by a short unique cell or button text, e.g. `//tr[.//button[normalize-space()='C104312']]`.
   - **Watch for:** after step 2, a row or container with no other candidate gets no `by` at all. That is better than a brittle one, but `getPageElements`, `getPageOutline` and the `[java]` line must all handle it.
   - **Test:** `ChromeIntegrationTest`: an input sharing its id with menu buttons, inside and outside a dialog, and a row with several cells. `LocatorSuggesterTest` mocks the driver, so it can't cover the script.
 
@@ -110,7 +110,7 @@ Do 1–4 first: they are small, and they fix or expose code that already exists.
 
 - [ ] **8. Report fields the app filled in during a step.** *(S#22, S#24, S#30)*
   - **Problem:** the app generated the batch number when the prefix field lost focus. No result said so, and it took a screenshot and an extra read to find out. The test needs a wait for that value.
-  - **Fix:** compare the visible fields before and after an action, and report the ones the action didn't target: "`#batchNo` changed from empty to `C874312`. In the test, wait for its value." List at most 5.
+  - **Fix:** compare the visible fields before and after an action, and report the ones the action didn't target: "`#batchNo` changed from empty to `C104312`. In the test, wait for its value." List at most 5.
   - **Measure first:** it adds script calls around every action. This is the least certain item, so drop it if the cost is noticeable.
   - **Constraints:** never show a password field, and treat other values as possibly sensitive. Skip it while an alert is open.
   - **Where:** a new collaborator in `webdriver/`, called from `AutoWaiter`, with its text in `tools/`.
@@ -133,7 +133,7 @@ Not raised by the new run. Pick them up when working nearby.
 
 - [ ] **Run the generated tests.** Both compile, but neither has been run, so the pass and fail predictions are only reasoning. Run each several times.
 - [ ] **Repeat the benchmark after items 1–5:**
-  - Run each MCP at least three times on the same day, alternating which goes first, on SWMS and on one other app. The fixes were designed from the SWMS flow.
+  - Run each MCP at least three times on the same day, alternating which goes first, on the test app and on one other app. The fixes were designed from the test app's flow.
   - Run outside this repository, so AGENTS.md isn't in the agent's context, and don't let sessions see each other's findings.
   - Record the server version (item 9), browser version, viewport, `/context` and `/cost`.
   - Compare steps 1–7 separately from the wait report and close.

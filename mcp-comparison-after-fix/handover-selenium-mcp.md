@@ -9,7 +9,7 @@
 - **Start epoch:** 1797827403
 - **End epoch:** 1797827703
 - **Total wall-clock:** 300 s, including writing this file. Steps 1-7 took 169 s.
-- **Final outcome:** PASS for the flow. Batch **C874312** was created, searched for and found as the only result row. The generated Java test was **not compiled or run**.
+- **Final outcome:** PASS for the flow. Batch **C104312** was created, searched for and found as the only result row. The generated Java test was **not compiled or run**.
 - **/context and /cost numbers:** USER TO FILL
 
 **Read before comparing**
@@ -17,7 +17,7 @@
 - **Possible bias:** the session ran inside the selenium-mcp repository, so its `AGENTS.md` (which describes the server's design) was loaded into my context automatically. I did not open any source or docs, but this was not a fully blind run.
 - **Non-browser calls beyond `date`:** two `ToolSearch` calls to load the tools; one `Read` of `Waits.java`, the helper file `getWaitCodeSnippets` generates and says to read; one `Glob` to check whether the output folder existed; and the calls that wrote this file.
 - **Timing includes model thinking time**, and many calls were sent in batches.
-- **Leftover data:** batch C874312 is still in the QA environment.
+- **Leftover data:** batch C104312 is still in the QA environment.
 
 ## 1. Step summary table
 | Step | Result (pass/fail) | Seconds | Browser tool calls | Failed calls | Inspection calls before first action | Notes |
@@ -105,25 +105,25 @@ The matches in #14 were 63,731 characters, but they were saved to a file and onl
 | 21 | 5 | sendKeys | id=batchPrefix, "c" | 120 | yes | |
 | 22 | 5 | click | id=status | 650 | yes | Leaving the prefix field sent 1 request |
 | 23 | 5 | getPageElements | css open menu + descendants + ancestors | 3,500 | yes | A, C, F, M options |
-| 24 | 5 | takeScreenshot | viewport | px | yes | Showed the app had generated C874312 |
+| 24 | 5 | takeScreenshot | viewport | px | yes | Showed the app had generated C104312 |
 | 25 | 5 | click | xpath "F - FUTURE" in open modal menu | 1,150 | yes | 1 request |
 | 26 | 5 | click | css=.modal.show #jobCode | 130 | yes | Menu opened, no request |
 | 27 | 5 | getPageElements | css open menu buttons, limit 5 | 1,600 | yes | 148 options, all with id `jobCode` |
 | 28 | 5 | takeScreenshot | viewport | px | yes | |
-| 29 | 5 | click | css option, index 1 | 800 | yes | CLDOXG; result gave a text-based `By` instead of the index |
-| 30 | 5 | getPageElements | css the 4 filled fields | 1,200 | yes | C / C874312 / F / CLDOXG |
+| 29 | 5 | click | css option, index 1 | 800 | yes | JOB01; result gave a text-based `By` instead of the index |
+| 30 | 5 | getPageElements | css the 4 filled fields | 1,200 | yes | C / C104312 / F / JOB01 |
 | 31 | 5 | click | id=save-button | 700 | yes | 3 requests; the success toast was not mentioned |
-| 32 | 5 | takeScreenshot | viewport | px | yes | "Saved Successfully" toast on top of the close button; batch C874312 |
+| 32 | 5 | takeScreenshot | viewport | px | yes | "Saved Successfully" toast on top of the close button; batch C104312 |
 | 33 | 6 | getPageElements | css .notification-container | 420 | partly | Toast already gone; its locator was not captured |
 | 34 | 6 | click | css=.modal.show #close-button | 700 | yes | 1 request, 4.1 s; no cover reported because the toast had gone |
 | 35 | 6 | takeScreenshot | viewport | px | yes | Modal closed; grid had loaded unfiltered rows |
 | 36 | 6 | getPageElements | id=batchNumber, limit 3 | 900 | yes | 101 elements share this id |
-| 37 | 6 | sendKeys | css=input#batchNumber..., C874312 | 190 | yes | No requests reported |
+| 37 | 6 | sendKeys | css=input#batchNumber..., C104312 | 190 | yes | No requests reported |
 | 38 | 6 | takeScreenshot | viewport | px | yes | Suggestion menu covering SEARCH |
 | 39 | 6 | pressKey | TAB | 600 | yes | Also reported a late spinner caused by #37 |
 | 40 | 6 | click | css=button[value='SEARCH'] | 720 | yes | 1 request |
-| 41 | 6 | takeScreenshot | viewport | px | yes | One row: C874312, F, CLDOXG |
-| 42 | 7 | getPageElements | xpath row with C874312 + descendants | 2,100 | yes | Exactly 1 match |
+| 41 | 6 | takeScreenshot | viewport | px | yes | One row: C104312, F, JOB01 |
+| 42 | 7 | getPageElements | xpath row with C104312 + descendants | 2,100 | yes | Exactly 1 match |
 | 43 | 7 | getPageElements | css tbody tr, visibleOnly | 300 | yes | 1 row in total |
 | 44 | 8 | getWaitReport | - | 3,300 | yes | 12 of 18 actions need a wait |
 | 45 | 8 | getWaitCodeSnippets | - | 2,600 | yes | Rules, plus `Waits.java` saved to disk |
@@ -144,16 +144,16 @@ The matches in #14 were 63,731 characters, but they were saved to a file and onl
 | Batch status field | id=status | `By.id("status")` | id | Yes per tool | 4, short generic id |
 | Status option F | xpath, open modal menu + text | same xpath | xpath | Not counted; click worked | 3, Bootstrap classes plus label |
 | Job code field | css=.modal.show #jobCode | `.modal.show input#jobCode` | css | Yes once `input` is added | 4, the bare id repeats on every option |
-| Job code option | css option, index 1 | xpath, open modal menu + text starting `CLDOXG-` | xpath | Not checked in this exact form | 3, depends on reference data |
+| Job code option | css option, index 1 | xpath, open modal menu + text starting `JOB01-` | xpath | Not checked in this exact form | 3, depends on reference data |
 | Save | id=save-button | `By.id("save-button")` | id | Yes per tool | 5, semantic id |
 | Close | css=.modal.show #close-button | same | css | Yes per tool | 4, a hidden page-level button has the same id |
-| Search: batch number | css=input#batchNumber.swms-labor-filter-input | `input#batchNumber` | css | Yes among the matches seen; the bare id matches 101 | 4, needs the `input` tag |
+| Search: batch number | css=input#batchNumber.app-labor-filter-input | `input#batchNumber` | css | Yes among the matches seen; the bare id matches 101 | 4, needs the `input` tag |
 | SEARCH button | css=button[value='SEARCH'] | same | css | Only one visible; not counted | 4, value attribute |
 | Result row | xpath row containing the batch number | `//tr[.//button[normalize-space()='<batch>']]` | xpath | Session version matched 1 | 4, tied to the test's own data |
 | All result rows | css=tbody tr | same | css | 1 row after search | 3, any other table would match |
 
 **Were the locators usable in Selenium?** Yes. There were no refs or roles to translate: results return `By` expressions, and actions return a `[java]` line. I rewrote some by hand because the suggestion was poor:
-- **Result row (#42):** `//tr[normalize-space()='C874312View & EditDeleteF0CLDOXG12/20/26']` contains the whole row's text.
+- **Result row (#42):** `//tr[normalize-space()='C104312View & EditDeleteF0JOB0112/20/26']` contains the whole row's text.
 - **Status menu (#23):** the same problem, with all option labels run together.
 - **Batch number filter (#36):** suggested a class selector matching 9 elements when `input#batchNumber` works.
 - **Job code field (#20):** suggested a class selector matching 21 elements at index 9.
@@ -206,7 +206,7 @@ Effort was small: about five locators adjusted, no extra calls needed for the tr
 ## 8. Generated Selenium Java test
 I used `getWaitReport` and `getWaitCodeSnippets`. The test needs the generated helper `Waits.java`, which the MCP saved to `.selenium-mcp/Waits.java`. Copy it into the same package and add the package line. It is 375 lines, so it is not repeated here.
 
-Needs Java 11+, Selenium 4 and JUnit 5. Set `SWMS_PASSWORD` in the environment (password: `******`).
+Needs Java 11+, Selenium 4 and JUnit 5. Set `APP_PASSWORD` in the environment (password: `******`).
 
 ### LoginPage.java
 ```java
@@ -275,7 +275,7 @@ public class NavigationMenu {
         Waits.animationsIdle(driver);
         Waits.clickable(driver, CURRENT_BATCHES).click();
         new WebDriverWait(driver, Duration.ofSeconds(15))
-                .until(ExpectedConditions.urlContains("#/swms/labor/supervisor/currentbatches"));
+                .until(ExpectedConditions.urlContains("#/app/labor/supervisor/currentbatches"));
         Waits.networkIdle(driver);
         return new CurrentBatchesPage(driver);
     }
@@ -457,10 +457,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CreateBatchTest {
 
     private static final String BASE_URL =
-            "https://swms.example.com/#/";
+            "https://app.example.com/#/";
     private static final String USERNAME = "<test-user>";
     private static final String STATUS = "F";
-    private static final String JOB_CODE = "CLDOXG";
+    private static final String JOB_CODE = "JOB01";
 
     private WebDriver driver;
 
@@ -481,8 +481,8 @@ class CreateBatchTest {
 
     @Test
     void createdBatchIsFoundBySearch() {
-        String password = System.getenv("SWMS_PASSWORD");
-        assertNotNull(password, "Set the SWMS_PASSWORD environment variable");
+        String password = System.getenv("APP_PASSWORD");
+        assertNotNull(password, "Set the APP_PASSWORD environment variable");
 
         BatchDialog dialog = new LoginPage(driver)
                 .open(BASE_URL)
@@ -513,7 +513,7 @@ class CreateBatchTest {
 3. **Suggestion request timing.** The 3 s quiet period is inferred from one spinner seen 2.1 s after typing. It adds at least 3 s to every run.
 4. **Saved check.** A disabled `batchNo` field means "saved". I saw this once and did not see what happens when a save fails.
 5. **Toast text is not asserted**, because I never got its locator.
-6. **Job code CLDOXG** must keep existing in the environment.
+6. **Job code JOB01** must keep existing in the environment.
 7. **Untested locator forms.** `starts-with` option locators, `input#jobCode`, `input#batchNumber` and the `button` row locator are small variations on what I ran.
 8. **`tbody tr` count of 1** assumes the page has no other table with rows, which was true after the search.
 9. **No cleanup.** Each run leaves one batch behind. The row has a Delete menu item (id `<batch>Delete`), which I did not try.

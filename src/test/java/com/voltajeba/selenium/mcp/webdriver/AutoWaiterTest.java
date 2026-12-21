@@ -198,7 +198,7 @@ class AutoWaiterTest {
     @Test
     void aUrlThatChangesAcrossAnActionIsRecordedUnderEveryStrategy() {
         urls.add("https://app.test/index.html#/login");
-        urls.add("https://app.test/index.html#/swms/appinfo");
+        urls.add("https://app.test/index.html#/app/home");
 
         waiter.run("click By.id: login", () -> { });
 
@@ -206,7 +206,7 @@ class AutoWaiterTest {
         assertEquals(1, change.step());
         assertEquals("click By.id: login", change.action());
         assertEquals("https://app.test/index.html#/login", change.from());
-        assertEquals("https://app.test/index.html#/swms/appinfo", change.to());
+        assertEquals("https://app.test/index.html#/app/home", change.to());
         assertTrue(scripts.isEmpty(), "reading the URL runs no page script");
 
         urls.add("https://app.test/a");

@@ -12,7 +12,7 @@ import com.voltajeba.selenium.mcp.webdriver.Tools;
  * <p>
  * The query string is never printed: it can carry typed search text, tokens or one-time codes, and a route
  * check rarely needs it. The condition is the shortest part of the new URL that the old one didn't contain:
- * the fragment for a hash route ({@code #/swms/appinfo}), else the path (with host, for another origin), else
+ * the fragment for a hash route ({@code #/app/home}), else the path (with host, for another origin), else
  * the whole URL with {@code urlToBe}. A {@code navigate} that ends on the URL it asked for says nothing; one that
  * was redirected is compared with the URL it asked for rather than the page before.
  */
@@ -110,8 +110,8 @@ final class UrlNotes {
      *
      * @param origin   scheme and host without credentials, e.g. {@code https://app.example.com:8443}; {@code null}
      *                 for a URL with no host, such as {@code about:blank} or {@code data:}
-     * @param path     the path, e.g. {@code /swms/index.html}; for a URL with no host, everything before the query
-     * @param fragment the fragment without its own query string, e.g. {@code #/swms/appinfo}, or empty
+     * @param path     the path, e.g. {@code /app/index.html}; for a URL with no host, everything before the query
+     * @param fragment the fragment without its own query string, e.g. {@code #/app/home}, or empty
      * @param hadQuery whether a query string was left out, after the path or inside the fragment
      */
     record Url(String origin, String path, String fragment, boolean hadQuery) {

@@ -1,6 +1,6 @@
 # selenium-mcp vs playwright-mcp: comparison and improvement backlog
 
-Sources: `handover-selenium-mcp.md` (log entries cited as **S#n**) and `handover-playwright-mcp.md` (**P#n**). Both runs did the same task: on the SWMS app, log in, go to Labor → Supervisor → Current Batches, create a batch (prefix C, status F, job code CLDOXG), save it, close the popup, search for it, check the row, and write a Selenium Java test. Both used the same model (Claude Opus 5.5 in Claude Code) on the same day. Each run happened once.
+Sources: `handover-selenium-mcp.md` (log entries cited as **S#n**) and `handover-playwright-mcp.md` (**P#n**). Both runs did the same task: on the test app, log in, go to Labor → Supervisor → Current Batches, create a batch (prefix C, status F, job code JOB01), save it, close the popup, search for it, check the row, and write a Selenium Java test. Both used the same model (Claude Opus 5.5 in Claude Code) on the same day. Each run happened once.
 
 The yardstick is the one in `AGENTS.md`: **does it help produce a reliable, maintainable Selenium Java test?** Getting the browser task done faster doesn't count on its own.
 
@@ -10,7 +10,7 @@ The yardstick is the one in `AGENTS.md`: **does it help produce a reliable, main
 
 | Metric | selenium-mcp | playwright-mcp | Winner, gap |
 |---|---|---|---|
-| **Outcome** | PASS (batch C872314). Test written, not run | PASS (batch C872315). Test written, not run | **Tie** |
+| **Outcome** | PASS (batch C102314). Test written, not run | PASS (batch C102315). Test written, not run | **Tie** |
 | **Wall-clock, whole run** | 177 s | 202 s | **selenium**, −25 s (−12%) |
 | Wall-clock, steps 1–7 only | 168 s | 196 s | **selenium**, −28 s (−14%). Both include model thinking time (see §5) |
 | **Browser tool calls, total** | 52 | 37 | **playwright**, −15 (−29%) |
@@ -38,7 +38,7 @@ The yardstick is the one in `AGENTS.md`: **does it help produce a reliable, main
 |---|---|---|---|---|
 | P-1 | **An ambiguous locator failed loudly and listed every match.** Strict mode rejected `input#jobCode` (2 matches) and `#batchNumber` (101 matches) and showed each candidate's HTML | P#23, P#33, each fixed in 1 retry. selenium silently used the first `id=jobCode` (behind the modal), retried 5 s while it was covered, then failed (S#30). It took 2 inspections (S#31, S#32) to learn the ids were duplicated | **Yes.** `By.id` in the generated test picks the same wrong first match. Knowing about the duplicates is what makes the test locator correct | The *failing* half is a Playwright safety net that Selenium doesn't have. selenium-mcp must not copy it: an action has to behave like `driver.findElement`. It should **report** the ambiguity instead (backlog #1) |
 | P-2 | **Captured the save toast and its role** (`alert "Saved Successfully"`) | P#29. selenium took a screenshot (S#38), but the toast was gone by S#39, so the Selenium test has no toast locator (its assumption 3) | **Yes.** A positive "save succeeded" assertion is better than an indirect signal | Partly luck: P#29 came sooner after the save than S#39 did. Backlog #5 makes it reliable |
-| P-3 | **Action results showed the URL change** (`→ #/swms/appinfo`, `→ …/currentbatches`) | P#4, P#10. The Playwright test turned these into `urlContains` waits. selenium needed a separate `getCurrentUrl` (S#12) and its test has no URL checks | **Yes.** `ExpectedConditions.urlContains` is a cheap, robust explicit wait and assertion | No (backlog #4) |
+| P-3 | **Action results showed the URL change** (`→ #/app/home`, `→ …/currentbatches`) | P#4, P#10. The Playwright test turned these into `urlContains` waits. selenium needed a separate `getCurrentUrl` (S#12) and its test has no URL checks | **Yes.** `ExpectedConditions.urlContains` is a cheap, robust explicit wait and assertion | No (backlog #4) |
 | P-4 | **Compact text search** (`browser_find` ~500 chars, `maxResults`) for menus and menuitems | P#5–P#9, P#25 | Partly. selenium already has the `text`/`partialText` strategies and `getPageElements` `limit`, but its run used XPath with `includeAncestors` (≈1 k chars per call). What would really help is filtering out hidden matches (backlog #3) | Partly: it made exploration faster |
 | P-5 | **Fewer calls for login** (`fill_form`, 1 call for 2 fields) | P#3 | **No.** `fill` sets the value without keystrokes (Playwright assumption 7). The test uses `sendKeys` anyway | **Yes**, browser task only. Not recommended |
 | P-6 | **Login appeared to finish faster** (no recovery calls) | Step 2: 11 s and 2 calls, against selenium's step 2+3 recovery (S#6–S#10) | Not an MCP difference. Playwright ran ~9 min later against a warmed-up backend (see §5), and its click auto-waits for actionability | Playwright's hidden actionability waits are what AGENTS.md forbids copying. The selenium-side fix is better *reporting* of the timeout (backlog #2, #6) |
@@ -107,7 +107,7 @@ None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change
 
 ### 4. Report URL changes in action results
 - **Problem.** Playwright's results showed the route change (P#4, P#10), and its test turned that into `urlContains` waits. selenium needed `getCurrentUrl` (S#12), and its test has no URL checks.
-- **Change.** In `AutoWaiter.run`/`runCoverable`, read `getCurrentUrl()` before the action and again after the configured settle. If it changed, record it, and add a line to the result: `URL changed to …#/swms/appinfo. In the test: wait.until(ExpectedConditions.urlContains("/swms/appinfo"))`. Catch `UnhandledAlertException` and similar, and skip the line in that case. Strip the query string from what's shown.
+- **Change.** In `AutoWaiter.run`/`runCoverable`, read `getCurrentUrl()` before the action and again after the configured settle. If it changed, record it, and add a line to the result: `URL changed to …#/app/home. In the test: wait.until(ExpectedConditions.urlContains("/app/home"))`. Catch `UnhandledAlertException` and similar, and skip the line in that case. Strip the query string from what's shown.
 - **Where.** `webdriver/AutoWaiter.java` (`run` line 116, `runCoverable` line 128), `webdriver/WaitRecord.java` (new component), `tools/AutoWaitMessages.afterAction`, and a report line in `reportLine`.
 - **Toolset.** n/a.
 - **Verify.** `AutoWaiterTest` with a mocked driver returning two URLs. In `ChromeAutoWaitIntegrationTest`, a button that sets `location.hash`.
@@ -162,8 +162,8 @@ None of these adds a tool, so **nothing new goes in `core`**. Items 1–6 change
 ## 5. Caveats: what makes this comparison unfair or noisy
 
 1. **One run each.** Model variance alone could swing calls by ±10 and chars by ±20 k. The biggest outputs on both sides were the model's own over-broad queries (S#24, P#18), not tool behaviour.
-2. **Order and app state.** selenium ran first (epoch …2252), Playwright about 9 min later (…2772): batch C872314 was followed by C872315. Login took >10 s for selenium (S#6–S#10) and ~11 s in total, with no recovery, for Playwright. A cold-vs-warm backend could explain the 5-call step-3 gap rather than either MCP.
-3. **Independence of the sessions is unknown.** If the Playwright run could see the selenium run's findings (same conversation or memory), it had an advantage: it went straight to `input#status`, the dropdown pattern and CLDOXG. Nothing in the handovers settles this.
+2. **Order and app state.** selenium ran first (epoch …2252), Playwright about 9 min later (…2772): batch C102314 was followed by C102315. Login took >10 s for selenium (S#6–S#10) and ~11 s in total, with no recovery, for Playwright. A cold-vs-warm backend could explain the 5-call step-3 gap rather than either MCP.
+3. **Independence of the sessions is unknown.** If the Playwright run could see the selenium run's findings (same conversation or memory), it had an advantage: it went straight to `input#status`, the dropdown pattern and JOB01. Nothing in the handovers settles this.
 4. **Different scope at the end.** selenium did step 8 (wait report, snippets, close: 3 calls, ≈18.8 k chars, 5 s). Playwright had no equivalent and didn't close the browser. Compare steps 1–7 for like-for-like numbers.
 5. **Timings include model thinking.** Both runs measured with `date` calls. Playwright's step 1 (45 s for 2 calls) is mostly thinking. Wall-clock is a weak signal at this sample size.
 6. **Images aren't in the char counts.** selenium took 4 viewport screenshots and Playwright none. Their token cost isn't known (`/cost` not filled in), so selenium's real context use is somewhat higher than its char count suggests.
