@@ -37,9 +37,9 @@ public class FileTools {
                 tools.uploadFile(matches.by(), absoluteFilePath);
                 return "Uploaded file " + absoluteFilePath
                         + StepCode.element(tools, matches, el -> el + ".sendKeys(" + StepCode.string(absoluteFilePath) + ");")
-                        + matches.success() + AutoWaitMessages.afterAction(tools);
+                        + matches.success() + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to upload file: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to upload file: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }

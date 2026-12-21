@@ -23,6 +23,7 @@ class AutoWaitMessagesTest {
     private static final AutoWaitSettings NETWORK = WaitTools.toSettings(null, 500L, null, 300L, null, "/poll, ,hotjar");
 
     private final Tools tools = mock(Tools.class);
+    private final BrowserSessions sessions = new BrowserSessions(5);
 
     AutoWaitMessagesTest() {
         when(tools.isBrowserOpen()).thenReturn(true);
@@ -50,7 +51,7 @@ class AutoWaitMessagesTest {
     void anActionThatSetOffRequestsSaysWhichWaitTheTestNeeds() {
         when(tools.getLastWaitRecord()).thenReturn(record(Duration.ZERO, 2, 0, false));
 
-        String note = AutoWaitMessages.afterAction(tools);
+        String note = AutoWaitMessages.afterAction(sessions, tools);
 
         assertTrue(note.startsWith("\n[auto-wait] This step set off 2 request(s). Waited 820ms for network idle."), note);
         assertTrue(note.endsWith("follow this step with: Waits.networkIdle(driver);"), note);
@@ -60,21 +61,21 @@ class AutoWaitMessagesTest {
     void requestsAndAnimationsTogetherNeedAfterAction() {
         when(tools.getLastWaitRecord()).thenReturn(record(Duration.ZERO, 1, 1, false));
 
-        assertTrue(AutoWaitMessages.afterAction(tools).contains("Waits.afterAction(driver)"));
+        assertTrue(AutoWaitMessages.afterAction(sessions, tools).contains("Waits.afterAction(driver)"));
     }
 
     @Test
     void aQuietActionGetsNoNote() {
         when(tools.getLastWaitRecord()).thenReturn(record(Duration.ZERO, 0, 0, false));
 
-        assertEquals("", AutoWaitMessages.afterAction(tools));
+        assertEquals("", AutoWaitMessages.afterAction(sessions, tools));
     }
 
     @Test
     void aCoveredClickNeedsAClickableWait() {
         when(tools.getLastWaitRecord()).thenReturn(record(Duration.ofMillis(1500), 0, 0, false));
 
-        String note = AutoWaitMessages.afterAction(tools);
+        String note = AutoWaitMessages.afterAction(sessions, tools);
 
         assertTrue(note.contains("covered by div.spinner when the click was attempted; it got through after 1.5s"), note);
         assertTrue(note.contains("Waits.clickable(driver, <locator>)"), note);
@@ -84,14 +85,14 @@ class AutoWaitMessagesTest {
     void aTimeoutSuggestsIgnoringBackgroundRequests() {
         when(tools.getLastWaitRecord()).thenReturn(record(Duration.ZERO, 1, 0, true));
 
-        assertTrue(AutoWaitMessages.afterAction(tools).contains("add their URL to setAutoWait's ignoreUrls"));
+        assertTrue(AutoWaitMessages.afterAction(sessions, tools).contains("add their URL to setAutoWait's ignoreUrls"));
     }
 
     @Test
     void aTimedOutNetworkWaitIsNotPrescribedToTheTest() {
         when(tools.getLastWaitRecord()).thenReturn(record(Duration.ZERO, 1, 0, true));
 
-        String note = AutoWaitMessages.afterAction(tools);
+        String note = AutoWaitMessages.afterAction(sessions, tools);
 
         assertFalse(note.contains("follow this step with:"), note);
         assertTrue(note.contains("timed out after 10s (1 request(s) in flight)"), note);
@@ -106,7 +107,7 @@ class AutoWaitMessagesTest {
                 AutoWaitSettings.DEFAULT_TIMEOUT, true, 7, List.of("/api/login", "/poll", "cdn.example.com/beacon"),
                 Duration.ZERO, false, false));
 
-        String note = AutoWaitMessages.afterAction(tools);
+        String note = AutoWaitMessages.afterAction(sessions, tools);
 
         assertTrue(note.contains("(7 request(s) in flight: /api/login, /poll, cdn.example.com/beacon, ...)"), note);
         // the session already ignores /poll and hotjar: the value keeps them, without repeating /poll
@@ -128,7 +129,7 @@ class AutoWaitMessagesTest {
     void aTimedOutNetworkWaitStillPrescribesItsAnimationWait() {
         when(tools.getLastWaitRecord()).thenReturn(record(Duration.ZERO, 1, 2, true));
 
-        String note = AutoWaitMessages.afterAction(tools);
+        String note = AutoWaitMessages.afterAction(sessions, tools);
 
         assertTrue(note.contains("follow this step with: Waits.animationsIdle(driver);"), note);
         assertFalse(note.contains("Waits.afterAction(driver)"), note);
@@ -159,11 +160,11 @@ class AutoWaitMessagesTest {
     void failuresAMissingWaitCausesGetAHint() {
         when(tools.getAutoWait()).thenReturn(AutoWaitSettings.NONE);
 
-        assertTrue(AutoWaitMessages.failureHint(tools, new NoSuchElementException("x"))
+        assertTrue(AutoWaitMessages.failureHint(sessions, tools, new NoSuchElementException("x"))
                 .contains("this session has no wait strategy"));
-        assertTrue(AutoWaitMessages.failureHint(tools, new ElementClickInterceptedException("x"))
+        assertTrue(AutoWaitMessages.failureHint(sessions, tools, new ElementClickInterceptedException("x"))
                 .contains("Waits.clickable"));
-        assertEquals("", AutoWaitMessages.failureHint(tools, new TimeoutException("x")));
+        assertEquals("", AutoWaitMessages.failureHint(sessions, tools, new TimeoutException("x")));
     }
 
     @Test

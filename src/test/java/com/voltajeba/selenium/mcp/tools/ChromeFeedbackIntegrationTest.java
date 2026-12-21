@@ -53,6 +53,11 @@ class ChromeFeedbackIntegrationTest {
                 document.body.appendChild(d);
                 if (millis) setTimeout(function () { d.remove(); }, millis);
               }
+              function spin(html, millis, text) {
+                var region = document.getElementById('region');
+                region.innerHTML = html;
+                setTimeout(function () { region.innerHTML = ''; if (text) toast(text, 0); }, millis);
+              }
               function reveal(id, millis) {
                 var w = document.getElementById(id);
                 w.classList.add('show');
@@ -70,6 +75,12 @@ class ChromeFeedbackIntegrationTest {
               <button id="fade" onclick="reveal('faded')">Fade</button>
               <button id="fadeBlink" onclick="reveal('faded', 600)">Fade blink</button>
               <button id="modal" onclick="document.body.classList.toggle('modal-open')">Modal</button>
+              <button id="plainSpin" onclick="spin('<div role=status>Loading...</div>', 200)">Plain spin</button>
+              <button id="spinSave" onclick="spin('<div class=spinner-border role=status><span>Fetching</span></div>', 200, 'Saved Successfully')">Spin save</button>
+              <button id="reuse" onclick="var l = document.getElementById('live'); l.textContent = 'Please wait'; setTimeout(function () { l.textContent = 'Batch saved'; }, 200)">Reuse</button>
+              <button id="progress" onclick="spin('<div role=alert>Saved<div role=progressbar class=loader></div></div>', 5000)">Progress</button>
+              <div id="region"></div>
+              <div id="live" aria-live="polite"></div>
               <div class="alert" id="old">Read-only mode</div>
               <div class="notification wrap" id="plain"><div role="status">Nested saved</div></div>
               <div class="notification-container wrap" id="unmatched"><div role="status">Container saved</div></div>
@@ -236,6 +247,82 @@ class ChromeFeedbackIntegrationTest {
 
         tools.click(By.id("nested"));
         assertEquals("Nested saved", only(tools.consumeStepFeedback().during()).text(), "new messages still are");
+    }
+
+    @Test
+    void aSpinnerIsALoadingIndicatorAndTheToastAfterItIsNot() {
+        tools.setAutoWait(settings(500));
+
+        tools.click(By.id("plainSpin"));
+        Message plain = only(tools.consumeStepFeedback().during());
+        assertTrue(plain.isLoading(), "recognised by its text: " + plain);
+        assertEquals("[role='status']", plain.css());
+
+        tools.click(By.id("spinSave"));
+        List<Message> messages = tools.consumeStepFeedback().during();
+        assertEquals(2, messages.size(), messages.toString());
+        assertTrue(messages.get(0).isLoading(), "recognised by its class: " + messages);
+        assertEquals(".spinner-border", messages.get(0).css());
+        assertFalse(messages.get(1).isLoading(), messages.toString());
+        assertEquals("Saved Successfully", messages.get(1).text());
+    }
+
+    @Test
+    void aLiveRegionThatGoesFromLoadingToItsResultReportsBoth() {
+        tools.setAutoWait(settings(500));
+
+        tools.click(By.id("reuse"));
+
+        List<Message> messages = tools.consumeStepFeedback().during();
+        assertEquals(2, messages.size(), messages.toString());
+        assertTrue(messages.get(0).isLoading() && !messages.get(0).stillShown(), messages.toString());
+        assertEquals("Batch saved", messages.get(1).text());
+        assertFalse(messages.get(1).isLoading());
+        assertTrue(messages.get(1).stillShown());
+        assertTrue(messages.get(1).afterMillis() >= 150, "timed from the result, not the indicator: " + messages);
+    }
+
+    @Test
+    void aToastWithAProgressBarIsNotALoadingIndicator() {
+        tools.click(By.id("progress"));
+
+        assertFalse(only(tools.consumeStepFeedback().during()).isLoading());
+    }
+
+    @Test
+    void theSpinnerAdviceIsGivenOnceAndNeverAsksForItToAppear() {
+        try (Session own = new Session()) {
+            String first = own.browser.click("id", "plainSpin", null, null, null);
+            assertTrue(first.contains("invisibilityOfElementLocated(By.cssSelector(\"[role='status']\"))"), first);
+            assertFalse(first.contains("textToBePresent"), first);
+
+            String again = own.browser.click("id", "plainSpin", null, null, null);
+            assertFalse(again.contains("[feedback]"), again);
+
+            String saved = own.browser.click("id", "spinSave", null, null, null);
+            assertTrue(saved.contains("textToBePresentInElementLocated(By.cssSelector(\"[role='alert']\"), "
+                    + "\"Saved Successfully\")"), saved);
+            assertFalse(saved.contains("invisibilityOfElementLocated"), saved);
+        }
+    }
+
+    /** A browser of its own, for what is said once per session. */
+    private static final class Session implements AutoCloseable {
+        private final BrowserSessions sessions = new BrowserSessions(1);
+        private final BrowserTools browser = new BrowserTools(sessions);
+
+        private Session() {
+            Tools own = sessions.open(BrowserSessions.DEFAULT_SESSION,
+                    t -> t.openBrowser("chrome", new BrowserOptions(true, false, "800x600", null)));
+            own.setAutoWait(settings(500));
+            own.navigateTo(baseUrl + "/");
+            own.consumeStepFeedback();
+        }
+
+        @Override
+        public void close() {
+            sessions.closeAll();
+        }
     }
 
     @Test

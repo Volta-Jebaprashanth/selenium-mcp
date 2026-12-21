@@ -38,9 +38,9 @@ public class SelectTools {
                 tools.selectByVisibleText(matches.by(), text);
                 return "Selected option with text \"" + text + "\""
                         + StepCode.element(tools, matches, el -> "new Select(" + el + ").selectByVisibleText(" + StepCode.string(text) + ");")
-                        + matches.success() + AutoWaitMessages.afterAction(tools);
+                        + matches.success() + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to select option: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to select option: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }
@@ -60,9 +60,9 @@ public class SelectTools {
                 tools.selectByValue(matches.by(), optionValue);
                 return "Selected option with value \"" + optionValue + "\""
                         + StepCode.element(tools, matches, el -> "new Select(" + el + ").selectByValue(" + StepCode.string(optionValue) + ");")
-                        + matches.success() + AutoWaitMessages.afterAction(tools);
+                        + matches.success() + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to select option: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to select option: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }
@@ -82,9 +82,9 @@ public class SelectTools {
                 tools.selectByIndex(matches.by(), index);
                 return "Selected option at index " + index
                         + StepCode.element(tools, matches, el -> "new Select(" + el + ").selectByIndex(" + index + ");")
-                        + matches.success() + AutoWaitMessages.afterAction(tools);
+                        + matches.success() + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to select option: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to select option: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }
@@ -103,9 +103,9 @@ public class SelectTools {
                 tools.deselectAllOptions(matches.by());
                 return "Deselected all options."
                         + StepCode.element(tools, matches, el -> "new Select(" + el + ").deselectAll();")
-                        + matches.success() + AutoWaitMessages.afterAction(tools);
+                        + matches.success() + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to deselect options: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to deselect options: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }

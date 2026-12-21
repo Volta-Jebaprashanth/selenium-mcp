@@ -36,9 +36,9 @@ public class ActionsTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.hover(matches.by());
-                return "Hovered over element." + StepCode.element(tools, matches, el -> "new Actions(driver).moveToElement(" + el + ").perform();") + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Hovered over element." + StepCode.element(tools, matches, el -> "new Actions(driver).moveToElement(" + el + ").perform();") + matches.success() + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to hover: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to hover: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }
@@ -55,9 +55,9 @@ public class ActionsTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.doubleClick(matches.by());
-                return "Double-clicked element." + StepCode.element(tools, matches, el -> "new Actions(driver).doubleClick(" + el + ").perform();") + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Double-clicked element." + StepCode.element(tools, matches, el -> "new Actions(driver).doubleClick(" + el + ").perform();") + matches.success() + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to double-click: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to double-click: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }
@@ -74,9 +74,9 @@ public class ActionsTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.rightClick(matches.by());
-                return "Right-clicked element." + StepCode.element(tools, matches, el -> "new Actions(driver).contextClick(" + el + ").perform();") + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Right-clicked element." + StepCode.element(tools, matches, el -> "new Actions(driver).contextClick(" + el + ").perform();") + matches.success() + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to right-click: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to right-click: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }
@@ -93,9 +93,9 @@ public class ActionsTools {
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
                 tools.clickAndHold(matches.by());
-                return "Clicked and held element." + StepCode.element(tools, matches, el -> "new Actions(driver).clickAndHold(" + el + ").perform();") + matches.success() + AutoWaitMessages.afterAction(tools);
+                return "Clicked and held element." + StepCode.element(tools, matches, el -> "new Actions(driver).clickAndHold(" + el + ").perform();") + matches.success() + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to click and hold: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to click and hold: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }
@@ -107,9 +107,9 @@ public class ActionsTools {
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             try {
                 tools.release();
-                return "Released mouse button." + StepCode.page(tools, "new Actions(driver).release().perform();") + AutoWaitMessages.afterAction(tools);
+                return "Released mouse button." + StepCode.page(tools, "new Actions(driver).release().perform();") + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to release: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to release: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }
@@ -130,9 +130,9 @@ public class ActionsTools {
                 LocatorCode.Source targetCode = codeOrNull(tools, target, targetLocatorType, targetLocatorValue);
                 tools.dragAndDrop(source, target);
                 return "Dragged element to target." + StepCode.dragAndDrop(tools, sourceCode, targetCode)
-                        + AutoWaitMessages.afterAction(tools);
+                        + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to drag and drop: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to drag and drop: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }
@@ -153,9 +153,9 @@ public class ActionsTools {
                 tools.dragAndDropByOffset(matches.by(), xOffset, yOffset);
                 return "Dragged element by offset (" + xOffset + ", " + yOffset + ")"
                         + StepCode.element(tools, matches, el -> "new Actions(driver).dragAndDropBy(" + el + ", " + xOffset + ", " + yOffset + ").perform();")
-                        + matches.success() + AutoWaitMessages.afterAction(tools);
+                        + matches.success() + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to drag by offset: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to drag by offset: " + ErrorMessages.of(e) + matches.failure(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }
@@ -169,9 +169,9 @@ public class ActionsTools {
             try {
                 tools.pressKey(keyName);
                 return "Pressed key " + keyName
-                        + StepCode.page(tools, "new Actions(driver).sendKeys(Keys." + keyName.trim().toUpperCase() + ").perform();") + AutoWaitMessages.afterAction(tools);
+                        + StepCode.page(tools, "new Actions(driver).sendKeys(Keys." + keyName.trim().toUpperCase() + ").perform();") + AutoWaitMessages.afterAction(sessions, tools);
             } catch (Exception e) {
-                return sessions.label() + "Failed to press key: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(tools, e);
+                return sessions.label() + "Failed to press key: " + ErrorMessages.of(e) + AutoWaitMessages.failureHint(sessions, tools, e);
             }
         }
     }

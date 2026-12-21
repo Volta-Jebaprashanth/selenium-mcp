@@ -1,11 +1,14 @@
 // Records the feedback messages a page shows - toasts, alerts, status and live regions - so a step's result
 // can say what appeared while it ran, or after it returned. A reporting script, not a wait: it never delays
 // anything and is not part of the generated Waits helper. FeedbackObserver runs it inside a function, after
-// var FEEDBACK_SELECTOR, ClickabilityChecker.STATE_FN (for shortDescription) and FeedbackObserver.CSS_FN (for
-// locatorCss), so nothing leaks into the page.
+// var FEEDBACK_SELECTOR, var LOADING_SELECTOR, ClickabilityChecker.STATE_FN (for shortDescription),
+// FeedbackObserver.CSS_FN (for locatorCss) and ClickabilityChecker.LOADING_CSS_FN (for loadingCss), so nothing
+// leaks into the page.
 if (window.__seleniumMcpFeedback) return;
 
 var MAX_ENTRIES = 20, TEXT_MAX = 120, LINE_MAX = 80;
+// A plain role=status spinner is only recognisable by its text.
+var LOADING_TEXT = /^(loading|please wait)([\s,.\u2026]+(loading|please wait))*[\s.\u2026]*$/i;
 var pending = [];
 var lastText = new WeakMap();
 // Messages that were hidden when last looked at. One revealed by a CSS transition is still hidden when its
@@ -52,6 +55,13 @@ function firstLine(raw) {
     return '';
 }
 
+// The selector for a loading indicator, or null for any other message. Only the element itself is matched: a
+// toast can hold a progress bar (its countdown), and a busy page can show a toast.
+function indicatorCss(el, text) {
+    if (el.matches(LOADING_SELECTOR)) return loadingCss(el);
+    return LOADING_TEXT.test(text) ? locatorCss(el) : null;
+}
+
 function consider(el) {
     if (!shown(el)) {
         lastText.delete(el);
@@ -69,8 +79,16 @@ function consider(el) {
     var text = collapse(raw);
     if (!text || lastText.get(el) === text) return;
     lastText.set(el, text);
+    var now = Date.now();
+    var indicator = indicatorCss(el, text);
     for (var i = 0; i < pending.length; i++) {
         if (pending[i].el === el && !pending[i].goneAt) {
+            if (!pending[i].indicator !== !indicator) {
+                // "Loading..." became "Saved" in the same element, or the reverse: two messages, not one
+                pending[i].goneAt = now;
+                break;
+            }
+            pending[i].indicator = indicator;
             pending[i].text = text;
             pending[i].raw = raw;
             return;
@@ -80,7 +98,7 @@ function consider(el) {
         dropped++;
         return;
     }
-    pending.push({el: el, text: text, raw: raw, at: Date.now(), goneAt: 0});
+    pending.push({el: el, text: text, raw: raw, indicator: indicator, at: now, goneAt: 0});
 }
 
 function checkGone(now) {
@@ -166,9 +184,12 @@ window.__seleniumMcpFeedback = {
         var messages = [];
         for (var i = 0; i < pending.length; i++) {
             var p = pending[i];
+            // a live region can be marked busy only while it is filled in
+            var indicator = p.goneAt ? p.indicator : indicatorCss(p.el, p.text);
             messages.push({
+                loading: !!indicator,
                 element: shortDescription(p.el),
-                css: locatorCss(p.el),
+                css: indicator || locatorCss(p.el),
                 text: clip(p.text, TEXT_MAX),
                 firstLine: firstLine(p.raw).slice(0, LINE_MAX),
                 afterMillis: Math.max(0, p.at - mark),

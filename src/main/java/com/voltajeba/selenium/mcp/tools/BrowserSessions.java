@@ -13,6 +13,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
@@ -41,6 +42,7 @@ public class BrowserSessions {
     private final Map<String, Tools> sessions = new LinkedHashMap<>();
     private final Tools noSession;
     private final Map<Tools, String> lastWaitReports = new IdentityHashMap<>();
+    private final Set<Tools> loadingAdviceGiven = Collections.newSetFromMap(new IdentityHashMap<>());
     private String activeName;
 
     @Autowired
@@ -171,6 +173,7 @@ public class BrowserSessions {
             closeQuietly(sessions.remove(name));
         }
         lastWaitReports.clear();
+        loadingAdviceGiven.clear();
         activeName = null;
         return names;
     }
@@ -216,9 +219,22 @@ public class BrowserSessions {
         return lastWaitReports.get(tools);
     }
 
+    /**
+     * Remembers that {@code tools}' results have explained how a test handles a loading indicator, so
+     * {@link FeedbackNotes} says it once per session.
+     */
+    public synchronized void rememberLoadingAdvice(Tools tools) {
+        loadingAdviceGiven.add(tools);
+    }
+
+    public synchronized boolean loadingAdviceGiven(Tools tools) {
+        return loadingAdviceGiven.contains(tools);
+    }
+
     private Tools remove(String name) {
         Tools tools = sessions.remove(name);
         lastWaitReports.remove(tools);
+        loadingAdviceGiven.remove(tools);
         if (tools != null && name.equals(activeName)) {
             activeName = sessions.isEmpty() ? null : new ArrayList<>(sessions.keySet()).getLast();
         }

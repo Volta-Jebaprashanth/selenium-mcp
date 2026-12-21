@@ -84,18 +84,14 @@ public class ClickabilityChecker {
             + ".spinner-border, .spinner-grow, .loading-overlay, .blockUI";
 
     /**
-     * Defines {@code describeCover(el, state)}, which adds {@code cover: {kind, element, css}} to a covered
-     * {@code state} when the element on top is, or is inside, a toast ({@link FeedbackObserver#SELECTOR}) or a
-     * loading indicator ({@link #LOADING_SELECTOR}) that doesn't also hold the target. Such covers usually go
-     * by themselves, and the report says which element to wait for.
-     * <p>
-     * A reporting script: it is kept out of {@link #STATE_FN}, which ships in the generated {@code Waits} helper.
+     * Defines {@code loadingCss(el)}: a CSS selector for an element matching {@link #LOADING_SELECTOR} - its id,
+     * else the class or attribute that made it one. Needs {@link FeedbackObserver#CSS_FN}; shared with the
+     * {@link FeedbackObserver}, so a loading indicator is named the same way in both.
      */
-    static final String COVER_FN = "var COVER_KINDS = [['toast', " + AutoWaiter.jsString(FeedbackObserver.SELECTOR)
-            + "], ['loading indicator', " + AutoWaiter.jsString(LOADING_SELECTOR) + "]];\n"
-            + "var LOADING_CLASSES = ['loading-overlay', 'loading', 'loader', 'spinner-border', 'spinner-grow', "
-            + "'spinner', 'blockUI'];\n"
-            + FeedbackObserver.CSS_FN + """
+    static final String LOADING_CSS_FN = """
+            var LOADING_CLASSES = ['loading-overlay', 'loading', 'loader', 'spinner-border', 'spinner-grow',
+                'spinner', 'blockUI'];
+
             function loadingCss(el) {
                 var id = stableId(el);
                 if (id) return id;
@@ -105,7 +101,19 @@ public class ClickabilityChecker {
                 if (el.getAttribute('role') === 'progressbar') return "[role='progressbar']";
                 return "[aria-busy='true']";
             }
+            """;
 
+    /**
+     * Defines {@code describeCover(el, state)}, which adds {@code cover: {kind, element, css}} to a covered
+     * {@code state} when the element on top is, or is inside, a toast ({@link FeedbackObserver#SELECTOR}) or a
+     * loading indicator ({@link #LOADING_SELECTOR}) that doesn't also hold the target. Such covers usually go
+     * by themselves, and the report says which element to wait for.
+     * <p>
+     * A reporting script: it is kept out of {@link #STATE_FN}, which ships in the generated {@code Waits} helper.
+     */
+    static final String COVER_FN = "var COVER_KINDS = [['toast', " + AutoWaiter.jsString(FeedbackObserver.SELECTOR)
+            + "], ['loading indicator', " + AutoWaiter.jsString(LOADING_SELECTOR) + "]];\n"
+            + FeedbackObserver.CSS_FN + LOADING_CSS_FN + """
             function describeCover(el, state) {
                 var r = el.getBoundingClientRect();
                 var root = el.getRootNode();

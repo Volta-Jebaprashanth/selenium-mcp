@@ -27,12 +27,12 @@ Read [AGENTS.md](AGENTS.md) first. Change what the server **reports**, not what 
 
 ## Overview
 
-Do 1–4 first: they are small, and they fix or expose code that already exists.
+Next is item 3. Do 1–4 first: they are small, and they fix or expose code that already exists.
 
 | # | Item | Impact | Size | Depends on |
 | --- | --- | --- | --- | --- |
 | 1 | Toast observer misses nested toasts (done, confirm on the test app) | High | XS | – |
-| 2 | Don't suggest asserting on loading spinners | High | S | – |
+| 2 | Don't suggest asserting on loading spinners (done) | High | S | – |
 | 3 | Make `getPageOutline` discoverable | High | S | – |
 | 4 | Better `by` suggestions | High | S | – |
 | 5 | Wait report: late effects | High | XS (A), M (B) | – |
@@ -47,15 +47,9 @@ Do 1–4 first: they are small, and they fix or expose code that already exists.
   - Fixed in `feedback-observer.js` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages: nested toasts, transitions, and old alerts when `<body>` changes class.
   - [ ] Confirm on the test app that the save toast is reported. That it reveals its toast this way was only inferred. Save a batch there and check for a `[feedback]` line with "Saved Successfully".
 
-- [ ] **2. Don't suggest asserting on loading spinners.** *(S#6, S#13, S#22, S#25, S#29, S#31, S#34, S#39, S#40)*
-  - **Problem:** a `role=status` spinner gets a `textToBePresentInElementLocated(..., "Loading...")` wait. That is harmful in a test, because the spinner can be gone before the wait starts. It came back on 9 results. `FeedbackNotes.of` also gives advice only for the first message, so a spinner can take that place from a real toast.
-  - **Fix:**
-    - Give `FeedbackObserver.Message` a `kind`. A message is a loading indicator when it matches `ClickabilityChecker.LOADING_SELECTOR`, or when its text is only "Loading" or "Please wait" (with or without dots). The text rule is needed because `LOADING_SELECTOR` doesn't match a plain `role=status`.
-    - Never suggest waiting for one to appear. Suggest `invisibilityOfElementLocated`, in addition to the wait for the step's outcome, and only once per session.
-    - Give the advice for the first message that isn't a loading indicator.
-    - Still report a spinner that starts after the previous step returned. It is evidence of a late effect (item 5).
-  - **Where:** `webdriver/FeedbackObserver.java`, `feedback-observer.js`, `tools/FeedbackNotes.java`. `FeedbackNotes` is static, so keep "already said" per session in `tools/BrowserSessions`, as the last wait report is.
-  - **Test:** `FeedbackNotesTest`: a spinner alone gets no `textToBePresent` advice, and a spinner followed by a toast gets the toast's. Add a spinner to `ChromeFeedbackIntegrationTest`.
+- [x] **2. Don't suggest asserting on loading spinners.** *(S#6, S#13, S#22, S#25, S#29, S#31, S#34, S#39, S#40)*
+  - Fixed in `feedback-observer.js`, `FeedbackObserver` and `FeedbackNotes` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages.
+  - After the first time in a session, a spinner that comes and goes within a step isn't mentioned. One still shown when the step ends, or that started after the previous step returned, still is: item 5 needs it.
 
 - [ ] **3. Make `getPageOutline` discoverable.** *(S#7, S#9, S#15, S#20)*
   - **Problem:** the agent wanted the visible controls on the page and called `getPageElements` with `visibleOnly` and no locator, the run's only failed call. Its fallbacks (S#9, S#15, S#20) cost about 31,900 characters, roughly half the run's output. `getPageOutline` does this job, but it is in `inspect`, so it wasn't in the tool list.

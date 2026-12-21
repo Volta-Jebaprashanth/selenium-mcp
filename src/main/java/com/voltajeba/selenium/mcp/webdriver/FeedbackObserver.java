@@ -70,7 +70,8 @@ public class FeedbackObserver {
             """;
 
     static final String SOURCE = "(function () {\nvar FEEDBACK_SELECTOR = " + AutoWaiter.jsString(SELECTOR) + ";\n"
-            + ClickabilityChecker.STATE_FN + CSS_FN + load() + "\n})();";
+            + "var LOADING_SELECTOR = " + AutoWaiter.jsString(ClickabilityChecker.LOADING_SELECTOR) + ";\n"
+            + ClickabilityChecker.STATE_FN + CSS_FN + ClickabilityChecker.LOADING_CSS_FN + load() + "\n})();";
 
     private static final String TAKE_JS =
             "var f = window.__seleniumMcpFeedback; return f ? f.take() : null;";
@@ -81,8 +82,16 @@ public class FeedbackObserver {
     private StepFeedback last;
 
     /**
+     * What a message is for: {@code LOADING} is a spinner or a "Loading..." text, matched by
+     * {@link ClickabilityChecker#LOADING_SELECTOR} or by its text. A test shouldn't wait for one to appear, as
+     * it can be gone before the wait starts. Everything else is a {@code MESSAGE}.
+     */
+    public enum Kind { MESSAGE, LOADING }
+
+    /**
      * A message the page showed.
      *
+     * @param kind        whether it is a loading indicator or a message to the user
      * @param element     a short description, {@code tag#id.class}
      * @param css         a CSS selector for messages like it: its id, else the class or attribute that made it one
      * @param text        its text, whitespace collapsed, up to 120 characters
@@ -90,8 +99,12 @@ public class FeedbackObserver {
      * @param afterMillis when it appeared: after the step started, or after the previous step returned
      * @param shownMillis how long it was shown before it went, or -1 if it was still shown
      */
-    public record Message(String element, String css, String text, String firstLine,
+    public record Message(Kind kind, String element, String css, String text, String firstLine,
                           long afterMillis, long shownMillis) {
+
+        public boolean isLoading() {
+            return kind == Kind.LOADING;
+        }
 
         public boolean stillShown() {
             return shownMillis < 0;
@@ -233,7 +246,8 @@ public class FeedbackObserver {
         if (taken.get("messages") instanceof List<?> list) {
             for (Object item : list) {
                 if (item instanceof Map<?, ?> m) {
-                    messages.add(new Message(stringOf(m.get("element")), stringOf(m.get("css")),
+                    messages.add(new Message(Boolean.TRUE.equals(m.get("loading")) ? Kind.LOADING : Kind.MESSAGE,
+                            stringOf(m.get("element")), stringOf(m.get("css")),
                             stringOf(m.get("text")), stringOf(m.get("firstLine")),
                             longOf(m.get("afterMillis")), m.get("shownMillis") instanceof Number n ? n.longValue() : -1));
                 }

@@ -8,7 +8,9 @@ import com.voltajeba.selenium.mcp.webdriver.Tools;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * The {@code [feedback]} note an action adds to its result: the toasts and alerts the page showed while the
@@ -20,6 +22,11 @@ import java.util.List;
  * the main assertion, since a message that is gone before the wait starts fails the test. A message that
  * appeared after the previous step returned is attributed to that step: under {@code AutoWaitSettings.NONE}
  * the step returns before the response that shows the toast, so it only turns up at the next action.
+ * <p>
+ * A loading indicator gets the opposite advice: never wait for it to appear, since it can be gone before the
+ * wait starts. That is said once per session. From then on, one that came and went during a step is left out;
+ * one still shown when the step ended, or that started after the previous step returned, is still reported,
+ * because it says the page was busy when the next step began.
  */
 final class FeedbackNotes {
 
@@ -32,7 +39,7 @@ final class FeedbackNotes {
     /**
      * @return the note for the last action, or an empty string; each action's feedback is reported once
      */
-    static String forLastStep(Tools tools) {
+    static String forLastStep(BrowserSessions sessions, Tools tools) {
         StepFeedback feedback;
         int current;
         try {
@@ -44,11 +51,21 @@ final class FeedbackNotes {
         if (feedback == null || feedback.step() != current) {
             return "";
         }
-        return of(feedback);
+        String note = of(feedback, sessions.loadingAdviceGiven(tools));
+        if (firstOf(feedback, true) != null) {
+            sessions.rememberLoadingAdvice(tools);
+        }
+        return note;
     }
 
-    static String of(StepFeedback feedback) {
-        if (feedback.isEmpty() && feedback.dropped() == 0) {
+    /**
+     * @param loadingAdviceGiven whether this session's results have already said how to handle a loading indicator
+     */
+    static String of(StepFeedback feedback, boolean loadingAdviceGiven) {
+        List<Message> during = loadingAdviceGiven
+                ? feedback.during().stream().filter(m -> !m.isLoading() || m.stillShown()).toList()
+                : feedback.during();
+        if (feedback.afterPrevious().isEmpty() && during.isEmpty() && feedback.dropped() == 0) {
             return "";
         }
         List<String> parts = new ArrayList<>();
@@ -60,21 +77,36 @@ final class FeedbackNotes {
             String owner = previous.number() > 0 ? " - that step's feedback, not this one's." : ".";
             parts.add(when + ", the page showed " + list(feedback.afterPrevious(), "after") + owner);
         }
-        if (!feedback.during().isEmpty()) {
-            parts.add("During this step the page showed " + list(feedback.during(), "in") + ".");
+        if (!during.isEmpty()) {
+            parts.add("During this step the page showed " + list(during, "in") + ".");
         }
         if (feedback.dropped() > 0) {
             parts.add(feedback.dropped() + " more message(s) not listed.");
         }
-        Message first = !feedback.during().isEmpty() ? feedback.during().getFirst()
-                : !feedback.afterPrevious().isEmpty() ? feedback.afterPrevious().getFirst() : null;
-        if (first != null) {
-            parts.add(advice(first));
+        Message message = firstOf(feedback, false);
+        if (message != null) {
+            parts.add(advice(message));
+        }
+        Message indicator = firstOf(feedback, true);
+        if (indicator != null && !loadingAdviceGiven) {
+            parts.add(loadingAdvice(indicator));
         }
         return PREFIX + String.join(" ", parts);
     }
 
-    private static String list(List<Message> messages, String relation) {
+    /**
+     * @return the first loading indicator, or the first message that isn't one, preferring this step's over the
+     * previous step's; {@code null} if there is none
+     */
+    private static Message firstOf(StepFeedback feedback, boolean loading) {
+        return Stream.concat(feedback.during().stream(), feedback.afterPrevious().stream())
+                .filter(m -> m.isLoading() == loading)
+                .findFirst().orElse(null);
+    }
+
+    private static String list(List<Message> shownMessages, String relation) {
+        // loading indicators last, so they don't push a real message off the end of the list
+        List<Message> messages = shownMessages.stream().sorted(Comparator.comparing(Message::isLoading)).toList();
         List<String> items = new ArrayList<>();
         for (int i = 0; i < Math.min(MAX_LISTED, messages.size()); i++) {
             Message m = messages.get(i);
@@ -102,6 +134,25 @@ final class FeedbackNotes {
         return "To check it, right after the step that caused it: new WebDriverWait(driver, Duration.ofSeconds("
                 + timeoutSeconds(m) + ")).until(" + condition + "); It is transient" + shown + ", so make a lasting "
                 + "result (the saved row, a now-disabled field) the main assertion.";
+    }
+
+    /**
+     * @return why the test shouldn't wait for the indicator {@code m} to appear, and the wait for it to go
+     */
+    static String loadingAdvice(Message m) {
+        return "\"" + m.text() + "\" is a loading indicator: don't wait for it to appear in the test, since it can be "
+                + "gone before the wait starts. Wait for the step's outcome (the element or text the next step needs). "
+                + "If the indicator can cover that, also wait for it to go: new WebDriverWait(driver, Duration.ofSeconds("
+                + loadingTimeoutSeconds(m) + ")).until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector("
+                + Locators.javaString(m.css()) + "))); That alone is not enough: it also passes before the indicator "
+                + "appears. (Said once per session.)";
+    }
+
+    /**
+     * @return twice how long the indicator was shown, in whole seconds, and at least 10
+     */
+    static long loadingTimeoutSeconds(Message m) {
+        return Math.max(10, (long) Math.ceil(m.shownMillis() * 2 / 1000.0));
     }
 
     /**

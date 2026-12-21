@@ -82,8 +82,8 @@ final class AutoWaitMessages {
      * changed the URL ({@link UrlNotes}) and the toasts and alerts the page showed around it
      * ({@link FeedbackNotes}), or an empty string when there is nothing to say
      */
-    static String afterAction(Tools tools) {
-        return waitNote(tools) + UrlNotes.forLastStep(tools) + FeedbackNotes.forLastStep(tools);
+    static String afterAction(BrowserSessions sessions, Tools tools) {
+        return waitNote(tools) + UrlNotes.forLastStep(tools) + FeedbackNotes.forLastStep(sessions, tools);
     }
 
     private static String waitNote(Tools tools) {
@@ -129,8 +129,8 @@ final class AutoWaitMessages {
      * @return a hint for failures a missing wait typically causes, then the toasts and alerts the page showed
      * around the step ({@link FeedbackNotes}) - one may be what covered the target - or an empty string
      */
-    static String failureHint(Tools tools, Exception e) {
-        return waitHint(tools, e) + FeedbackNotes.forLastStep(tools);
+    static String failureHint(BrowserSessions sessions, Tools tools, Exception e) {
+        return waitHint(tools, e) + FeedbackNotes.forLastStep(sessions, tools);
     }
 
     private static String waitHint(Tools tools, Exception e) {

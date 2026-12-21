@@ -211,23 +211,28 @@ class BrowserSessionsTest {
     }
 
     @Test
-    void aRememberedWaitReportIsForgottenWithItsSession() {
+    void whatWasRememberedForASessionIsForgottenWithIt() {
         open(null, null);
         open(null, "admin");
         var admin = sessions.active();
         var first = sessions.all().get(BrowserSessions.DEFAULT_SESSION);
         sessions.rememberWaitReport(admin, "admin report");
         sessions.rememberWaitReport(first, "default report");
+        sessions.rememberLoadingAdvice(admin);
+        sessions.rememberLoadingAdvice(first);
 
         browserTools.closeBrowser("admin", null);
 
         assertNull(sessions.lastWaitReport(admin));
+        assertFalse(sessions.loadingAdviceGiven(admin));
+        assertTrue(sessions.loadingAdviceGiven(first));
         assertEquals("default report", sessions.lastWaitReport(first));
         sessions.rememberWaitReport(first, null);
         assertNull(sessions.lastWaitReport(first));
         sessions.rememberWaitReport(first, "again");
         sessions.closeAll();
         assertNull(sessions.lastWaitReport(first));
+        assertFalse(sessions.loadingAdviceGiven(first));
     }
 
     /**
