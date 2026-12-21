@@ -1,7 +1,6 @@
 package com.voltajeba.selenium.mcp.tools;
 
 import com.voltajeba.selenium.mcp.webdriver.AutoWaiter;
-import com.voltajeba.selenium.mcp.webdriver.FeedbackObserver;
 import com.voltajeba.selenium.mcp.webdriver.FeedbackObserver.Message;
 import com.voltajeba.selenium.mcp.webdriver.FeedbackObserver.StepFeedback;
 import com.voltajeba.selenium.mcp.webdriver.Locators;
