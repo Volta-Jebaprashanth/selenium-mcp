@@ -13,7 +13,7 @@ The causes below were checked against the code at `ea3e31a`. Anything not confir
 
 - **Better than Playwright, keep:** wait evidence per step, `By` locators and `[java]` lines, "clickable" meaning not covered, icon buttons, URL waits, passwords never echoed.
 - **Still behind Playwright:** more calls (43 vs 37) and about 10% more output for steps 1–7, and it missed the save toast that Playwright caught.
-- **Two shipped features didn't deliver:** toast reporting missed the one toast that mattered (items 1 and 2), and `getPageOutline` was never used (item 3).
+- **Two shipped features didn't deliver:** toast reporting missed the one toast that mattered (items 1 and 2), and `getPageOutline` was never used (item 3). Both are fixed since, but not yet confirmed in a new run.
 
 ## Rules for every item
 
@@ -27,13 +27,13 @@ Read [AGENTS.md](AGENTS.md) first. Change what the server **reports**, not what 
 
 ## Overview
 
-Next is item 3. Do 1–4 first: they are small, and they fix or expose code that already exists.
+Next is item 4. Do 1–4 first: they are small, and they fix or expose code that already exists.
 
 | # | Item | Impact | Size | Depends on |
 | --- | --- | --- | --- | --- |
 | 1 | Toast observer misses nested toasts (done, confirm on the test app) | High | XS | – |
 | 2 | Don't suggest asserting on loading spinners (done) | High | S | – |
-| 3 | Make `getPageOutline` discoverable | High | S | – |
+| 3 | Make `getPageOutline` discoverable (done, confirm in the next benchmark) | High | S | – |
 | 4 | Better `by` suggestions | High | S | – |
 | 5 | Wait report: late effects | High | XS (A), M (B) | – |
 | 6 | Say how long an explicit wait took | Medium | XS | – |
@@ -51,14 +51,10 @@ Next is item 3. Do 1–4 first: they are small, and they fix or expose code that
   - Fixed in `feedback-observer.js`, `FeedbackObserver` and `FeedbackNotes` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages.
   - After the first time in a session, a spinner that comes and goes within a step isn't mentioned. One still shown when the step ends, or that started after the previous step returned, still is: item 5 needs it.
 
-- [ ] **3. Make `getPageOutline` discoverable.** *(S#7, S#9, S#15, S#20)*
-  - **Problem:** the agent wanted the visible controls on the page and called `getPageElements` with `visibleOnly` and no locator, the run's only failed call. Its fallbacks (S#9, S#15, S#20) cost about 31,900 characters, roughly half the run's output. `getPageOutline` does this job, but it is in `inspect`, so it wasn't in the tool list.
-  - **Fix:**
-    1. Point to `getPageOutline` in the `visibleOnly` error (`PageSourceTools.java:151`), and to `callTool` for when it isn't listed.
-    2. Move it from `inspect` to `core` in `tools/Toolsets.java`.
-    3. In the server instructions (`application.properties`), say: outline first, then `getPageElements` for details.
-  - **Cost:** the analysis measured `core` growing from 13.92% to 14.46% of the full list. The limit is 15%, so little room is left for another `core` tool. If that is too much, do steps 1 and 3 only.
-  - **Test:** `ToolsetsServerTest` (25 listed tools becomes 26, and the 15% limit), `ToolsetsTest`, and the error text asserted in `ChromeIntegrationTest`. The instructions for `all` must still not mention toolsets. Update the README toolset table (`core` 23, `inspect` 14).
+- [x] **3. Make `getPageOutline` discoverable.** *(S#7, S#9, S#15, S#20)*
+  - Moved to `core`, named first in the server instructions, and pointed to by `getPageElements` (see [CHANGELOG.md](CHANGELOG.md)).
+  - `core` is now 14.37% of the full list (14,969 of 104,151 characters). The limit is 15%, so little room is left for another `core` tool.
+  - [ ] Confirm in the next benchmark that the agent uses it (see P4).
 
 - [ ] **4. Suggest better `by` locators.** *(S#20, S#23, S#36, S#42)*
   - **Problem:** about five suggestions had to be rewritten by hand.

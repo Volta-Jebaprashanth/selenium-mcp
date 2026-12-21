@@ -58,7 +58,7 @@ class ToolsetsTest {
     void toolsetSizesMatchTheDesign() {
         assertEquals(List.of("core", "navigation", "inspect", "actions", "network", "waits", "select", "scripts",
                 "http", "frames", "alerts", "cookies", "output"), List.copyOf(Toolsets.names()));
-        assertEquals(List.of(22, 15, 15, 12, 13, 12, 6, 6, 6, 5, 5, 5, 2), Toolsets.names().stream()
+        assertEquals(List.of(23, 15, 14, 12, 13, 12, 6, 6, 6, 5, 5, 5, 2), Toolsets.names().stream()
                 .map(n -> Toolsets.toolset(n).tools().size()).toList());
     }
 

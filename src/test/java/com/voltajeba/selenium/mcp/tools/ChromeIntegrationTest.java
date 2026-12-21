@@ -456,8 +456,10 @@ class ChromeIntegrationTest {
         assertTrue(tools.getDriver().findElement(By.tagName("option")).isDisplayed());
 
         PageSourceTools pageTools = new PageSourceTools(sessions, new PageSnapshotFiles("inline", ""));
-        assertTrue(pageTools.getPageElements(null, null, null, null, null, null, null, true)
-                .startsWith("visibleOnly filters the matches of a locator"));
+        String noLocator = pageTools.getPageElements(null, null, null, null, null, null, null, true);
+        assertTrue(noLocator.startsWith("visibleOnly filters the matches of a locator"), noLocator);
+        assertTrue(noLocator.contains("call getPageOutline instead"), noLocator);
+        assertTrue(noLocator.contains("run it with callTool"), noLocator);
         assertTrue(pageTools.getPageElements("className", "item", null, null, null, null, null, true)
                 .contains("\"visibleMatches\":2"));
     }

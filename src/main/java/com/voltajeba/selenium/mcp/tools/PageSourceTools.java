@@ -98,7 +98,7 @@ public class PageSourceTools {
             + "classes (css-1x2y3z, :r1:) are not used. "
             + "\n\nExample: locatorType=xpath, locatorValue=//input returns one entry per <input> on the page. Prefer a "
             + "locator whenever you know roughly what you're after (e.g. every <input>, a form, elements with class "
-            + "'card'): the whole page is large. "
+            + "'card'): the whole page is large, so for a first look at one use getPageOutline. "
             + "\n\nBy default only the matched elements themselves are returned. Turn on the extra context you need: "
             + "\n- includeAncestors=true adds each match's parent chain, immediate parent first up through <html> "
             + "last. Every node in the chain (and the match itself) gets siblingIndex/siblingCount, e.g. "
@@ -148,7 +148,9 @@ public class PageSourceTools {
             return "Give both locatorType and locatorValue, or neither for the whole page.";
         }
         if (noType && Boolean.TRUE.equals(visibleOnly)) {
-            return "visibleOnly filters the matches of a locator: give locatorType and locatorValue too.";
+            return "visibleOnly filters the matches of a locator: give locatorType and locatorValue too. To see what is "
+                    + "visible on the page, call getPageOutline instead: one line per visible element a test can act "
+                    + "on, with its By. If it isn't in your tool list, run it with callTool.";
         }
         synchronized (sessions) {
             Tools tools = sessions.active();
@@ -157,7 +159,8 @@ public class PageSourceTools {
                 int depth = maxDepth == null ? DEFAULT_MAX_DEPTH : maxDepth;
                 if (noType) {
                     return snapshots.deliverIfLarge(PageSnapshotFiles.Kind.PAGE_ELEMENTS, tools.getPageElements(depth),
-                            tools, "To get less, give a locator, e.g. css form or xpath //input, or a lower maxDepth.");
+                            tools, "To get less, call getPageOutline for just the visible elements a test can act on, or "
+                                    + "give a locator, e.g. css form or xpath //input, or a lower maxDepth.");
                 }
                 String result = tools.getPageElements(locatorType, locatorValue,
                         Boolean.TRUE.equals(includeAncestors), Boolean.TRUE.equals(includeDescendants),
@@ -172,9 +175,10 @@ public class PageSourceTools {
         }
     }
 
-    @McpTool(description = "Outline what a test can act on: one line per visible interactive element (links, "
-            + "buttons, fields, selects, checkboxes, ARIA widgets, onclick/tabindex elements, and icons: <img>/<svg> "
-            + "with an id, title, alt or aria-label, pointer-cursor <i>/<span> with a title), indented under the "
+    @McpTool(description = "First look at a page or popup: one line per visible element a test can act on, each "
+            + "with its By locator. It lists interactive elements (links, buttons, fields, selects, checkboxes, "
+            + "ARIA widgets, onclick/tabindex elements, and icons: <img>/<svg> with an id, title, alt or aria-label, "
+            + "pointer-cursor <i>/<span> with a title), each indented under the "
             + "landmarks, forms, fieldsets, tables, menus and dialogs that hold them, with the headings above them. "
             + "Each line is: kind \"name\" [= \"current value\"] By [(N matches, index=i)] [flags], e.g. "
             + "select \"Batch status\" = \"F - FUTURE\" By.id(\"status\") or "
@@ -185,9 +189,8 @@ public class PageSourceTools {
             + "behind dialog. Hidden elements are left out and counted. "
             + "\n\nWhile a modal or dialog is open, only the dialog is outlined and what is behind it is counted; give "
             + "locatorType=tagName, locatorValue=body to see the whole page. With a locator, the first element it "
-            + "matches is outlined (e.g. css form#search). Use it for a first look at a page or popup, then "
-            + "getPageElements for the details of a few elements. Iframe contents need switchToFrame first; shadow DOM "
-            + "is not entered. It only reads the page.")
+            + "matches is outlined (e.g. css form#search). Follow it with getPageElements for the details of a few "
+            + "elements. Iframe contents need switchToFrame first; shadow DOM is not entered. It only reads the page.")
     public String getPageOutline(
             @McpToolParam(description = LOCATOR_TYPE_DESC + " Omit, with locatorValue, for the page (or the open "
                     + "dialog).", required = false)

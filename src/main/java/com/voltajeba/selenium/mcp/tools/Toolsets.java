@@ -27,18 +27,18 @@ public final class Toolsets {
     private static final Map<String, String> TOOLSET_OF = new LinkedHashMap<>();
 
     static {
-        add(CORE, "open, attach to and close browsers, navigate, find locators, click/type, wait, and the wait report",
+        add(CORE, "open, attach to and close browsers, navigate, outline a page and find locators, "
+                        + "click/type, wait, and the wait report",
                 "getStatus", "openBrowser", "launchDebugBrowser", "connectToBrowser", "closeBrowser", "listSessions",
                 "switchSession", "navigate", "getCurrentUrl", "click", "sendKeys", "pressKey", "getText",
-                "elementExists", "getPageElements", "waitForVisible", "waitForInvisible", "waitForClickable",
-                "takeScreenshot", "setAutoWait", "getWaitReport", "getWaitCodeSnippets");
+                "elementExists", "getPageOutline", "getPageElements", "waitForVisible", "waitForInvisible",
+                "waitForClickable", "takeScreenshot", "setAutoWait", "getWaitReport", "getWaitCodeSnippets");
         add("navigation", "history, page title, tabs/windows and window size/position",
                 "back", "forward", "refresh", "getTitle", "openNewTab", "closeCurrentWindow", "getWindowHandle",
                 "getWindowHandles", "switchToWindow", "getWindowSize", "setWindowSize", "setWindowPosition",
                 "maximizeWindow", "minimizeWindow", "fullscreenWindow");
-        add("inspect", "an outline of the page with a locator per element; element attributes, CSS, geometry and "
-                        + "state; page source, scripts and styles",
-                "getPageOutline", "getAttribute", "getCssValue", "getTagName", "getElementLocation", "getElementSize",
+        add("inspect", "element attributes, CSS, geometry and state; page source, scripts and styles",
+                "getAttribute", "getCssValue", "getTagName", "getElementLocation", "getElementSize",
                 "getElementsText", "countElements", "isClickable", "isDisplayed", "isEnabled", "isSelected",
                 "getPageSource", "getPageScripts", "getPageStyles");
         add("actions", "double/right click, hover, click-and-hold, drag and drop, scrolling and file upload",

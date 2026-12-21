@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@code --toolsets} and the gateway tools against the real server in-process (see {@link McpTestServer}):
- * the default lists every tool, {@code core} lists 25, and every tool runs through {@code callTool} with
+ * the default lists every tool, {@code core} lists 26, and every tool runs through {@code callTool} with
  * the same result as a direct {@code tools/call}.
  */
 class ToolsetsServerTest {
@@ -65,11 +65,25 @@ class ToolsetsServerTest {
     @Test
     void coreListsItsToolsAndTheGateway() {
         List<String> names = names(core.listTools());
-        assertEquals(25, names.size());
+        assertEquals(26, names.size());
         List<String> expected = new ArrayList<>(Toolsets.toolset("core").tools());
         expected.addAll(Toolsets.GATEWAY_TOOLS);
         assertEquals(Set.copyOf(expected), Set.copyOf(names));
         assertTrue(core.instructions().endsWith(ToolsetSelection.parse("core").instructionsSentence()), core.instructions());
+    }
+
+    /** The outline is only used if the agent can see it: in the list, and named as the first step. */
+    @Test
+    void pageOutlineIsListedInCoreAndRecommendedFirst() {
+        Map<String, Object> outline = core.listTools().stream()
+                .filter(t -> "getPageOutline".equals(t.get("name"))).findFirst().orElseThrow();
+        String description = (String) outline.get("description");
+        assertTrue(description.startsWith("First look at a page"), description);
+        assertFalse(description.endsWith("..."), description);
+        for (McpTestServer server : List.of(all, core)) {
+            String instructions = server.instructions();
+            assertTrue(instructions.contains("call getPageOutline first"), instructions);
+        }
     }
 
     @Test
@@ -195,7 +209,7 @@ class ToolsetsServerTest {
     @Test
     void listToolsShowsToolsetsAndTheirTools() {
         String overview = McpTestServer.text(core.requestMap("tools/call", Map.of("name", "listTools", "arguments", Map.of())));
-        assertTrue(overview.contains("- core (22, listed)"), overview);
+        assertTrue(overview.contains("- core (23, listed)"), overview);
         assertTrue(overview.contains("- frames (5)"), overview);
 
         String frames = McpTestServer.text(core.requestMap("tools/call",
@@ -204,7 +218,7 @@ class ToolsetsServerTest {
 
         String hidden = McpTestServer.text(core.requestMap("tools/call",
                 Map.of("name", "listTools", "arguments", Map.of("toolset", "all"))));
-        assertEquals(102, hidden.lines().filter(l -> l.startsWith("- ")).count(), hidden);
+        assertEquals(101, hidden.lines().filter(l -> l.startsWith("- ")).count(), hidden);
         assertFalse(hidden.contains("- click "), hidden);
     }
 
