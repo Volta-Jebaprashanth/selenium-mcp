@@ -1,5 +1,6 @@
 package com.voltajeba.selenium.mcp.tools;
 
+import org.openqa.selenium.By;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -17,7 +18,7 @@ import java.util.List;
 /**
  * MCP-facing wrapper around {@link Tools} for explicit waits. Every wait method blocks
  * up to the given timeout and returns a failure string (rather than throwing) if the
- * condition is never met.
+ * condition is never met. The element waits also say how long they took ({@link #waitedNote}).
  * <p>
  * It also holds the session-wide wait strategy ({@code setAutoWait}) and what generated tests need
  * to match it: {@code getWaitReport} says which steps need a wait, {@code getWaitCodeSnippets} gives
@@ -33,6 +34,8 @@ public class WaitTools {
     private static final String LOCATOR_TYPE_DESC =
             ElementMatch.LOCATOR_TYPE_DESC;
     private static final int DEFAULT_TIMEOUT_SECONDS = 10;
+    /** How often {@code WebDriverWait} checks: a wait over sooner than this passed on its first check. */
+    private static final Duration POLL_INTERVAL = Duration.ofMillis(500);
 
     private static final Logger log = LoggerFactory.getLogger(WaitTools.class);
 
@@ -62,8 +65,9 @@ public class WaitTools {
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.waitForVisible(matches.by(), resolveTimeout(timeoutSeconds));
-                return "Element is now visible." + matches.success();
+                By locator = matches.by();
+                Duration waited = timed(() -> tools.waitForVisible(locator, resolveTimeout(timeoutSeconds)));
+                return "Element is now visible" + waitedNote(waited) + matches.success();
             } catch (Exception e) {
                 return sessions.label() + "Timed out waiting for element to be visible: " + ErrorMessages.of(e) + matches.failure(e);
             }
@@ -83,8 +87,9 @@ public class WaitTools {
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.waitForClickable(matches.by(), resolveTimeout(timeoutSeconds));
-                return "Element is now clickable." + matches.success();
+                By locator = matches.by();
+                Duration waited = timed(() -> tools.waitForClickable(locator, resolveTimeout(timeoutSeconds)));
+                return "Element is now clickable" + waitedNote(waited) + matches.success();
             } catch (Exception e) {
                 return sessions.label() + "Timed out waiting for element to be clickable: " + ErrorMessages.of(e) + matches.failure(e);
             }
@@ -103,8 +108,9 @@ public class WaitTools {
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             MatchNotes matches = MatchNotes.forQuery(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.waitForPresent(matches.by(), resolveTimeout(timeoutSeconds));
-                return "Element is now present in the DOM." + matches.success();
+                By locator = matches.by();
+                Duration waited = timed(() -> tools.waitForPresent(locator, resolveTimeout(timeoutSeconds)));
+                return "Element is now present in the DOM" + waitedNote(waited) + matches.success();
             } catch (Exception e) {
                 return sessions.label() + "Timed out waiting for element to be present: " + ErrorMessages.of(e) + matches.failure(e);
             }
@@ -123,8 +129,9 @@ public class WaitTools {
             if (!tools.isBrowserOpen()) return "No browser is open. Call openBrowser first.";
             MatchNotes matches = MatchNotes.forAction(tools, locatorType, locatorValue, index, visibleOnly);
             try {
-                tools.waitForInvisible(matches.by(), resolveTimeout(timeoutSeconds));
-                return "Element is now invisible." + matches.success();
+                By locator = matches.by();
+                Duration waited = timed(() -> tools.waitForInvisible(locator, resolveTimeout(timeoutSeconds)));
+                return "Element is now invisible" + waitedNote(waited) + matches.success();
             } catch (Exception e) {
                 return sessions.label() + "Timed out waiting for element to be invisible: " + ErrorMessages.of(e) + matches.failure(e);
             }
@@ -442,6 +449,34 @@ public class WaitTools {
         }
         return " Note: on this browser, requests a page makes while it loads can't be seen - only those made after it "
                 + "has loaded.";
+    }
+
+    private static Duration timed(Runnable wait) {
+        long start = System.nanoTime();
+        wait.run();
+        return Duration.ofNanos(System.nanoTime() - start);
+    }
+
+    /**
+     * Ends the success message of an element wait with how long it took, so the test's timeout can be sized from
+     * it. The time starts when the tool is called, not when the previous step ended, and the note says so: a test
+     * gets here sooner than an agent does, so a short wait here is no proof that the test can go without one.
+     */
+    static String waitedNote(Duration waited) {
+        String time = AutoWaitMessages.format(waited);
+        if (waited.compareTo(POLL_INTERVAL) < 0) {
+            return " (waited " + time + ", met on the first check). Keep the wait in the test if a step before it causes "
+                    + "this: time before this call isn't counted, and a test gets here sooner.";
+        }
+        return " (waited " + time + "). In the test, a timeout of " + suggestedTimeoutSeconds(waited) + "s leaves headroom. "
+                + "Time before this call, such as the previous step's own wait, isn't counted: add it if the test won't "
+                + "wait there.";
+    }
+
+    /** Twice the time waited, rounded up to 5 s, and never under the usual 10 s: CI is often slower than this run. */
+    static long suggestedTimeoutSeconds(Duration waited) {
+        long doubled = (long) Math.ceil(waited.toMillis() * 2 / 5000.0) * 5;
+        return Math.max(DEFAULT_TIMEOUT_SECONDS, doubled);
     }
 
     private int resolveTimeout(Integer timeoutSeconds) {

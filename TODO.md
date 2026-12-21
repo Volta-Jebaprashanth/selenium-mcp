@@ -27,7 +27,7 @@ Read [AGENTS.md](AGENTS.md) first. Change what the server **reports**, not what 
 
 ## Overview
 
-Items 1–5 are done. Next is item 6.
+Items 1–6 are done. Next is item 7.
 
 | # | Item | Impact | Size | Depends on |
 | --- | --- | --- | --- | --- |
@@ -36,7 +36,7 @@ Items 1–5 are done. Next is item 6.
 | 3 | Make `getPageOutline` discoverable (done, confirm in the next benchmark) | High | S | – |
 | 4 | Better `by` suggestions (done, confirm in the next benchmark) | High | S | – |
 | 5 | Wait report: late effects (done, confirm in the next benchmark) | High | XS (A), M (B) | – |
-| 6 | Say how long an explicit wait took | Medium | XS | – |
+| 6 | Say how long an explicit wait took (done, confirm in the next benchmark) | Medium | XS | – |
 | 7 | Say which controls a visible toast covers | Medium | M | 1, 2 |
 | 8 | Report fields the app filled in | Medium | M | – |
 | 9 | Report server and browser versions | Low | XS | – |
@@ -68,11 +68,10 @@ Items 1–5 are done. Next is item 6.
 
 ## P2: tell the agent more about each step
 
-- [ ] **6. Say how long an explicit wait took.** *(S#8)*
-  - **Problem:** `waitForClickable` waited for the Labor menu with a 60 s limit and returned only "Element is now clickable." The agent couldn't size the test's timeout, so it kept 60 s.
-  - **Fix:** return the elapsed time, e.g. "Element is now clickable (waited 3.2 s)", and suggest a test timeout with some headroom. Mention that the time doesn't include waiting done by the previous step. Time only the wait itself, not the duplicate-match check around it.
-  - **Where:** `tools/WaitTools.java`: `waitForVisible`, `waitForClickable`, `waitForInvisible`, `waitForPresent`.
-  - **Test:** an element that appears after a delay, in `ChromeIntegrationTest`.
+- [x] **6. Say how long an explicit wait took.** *(S#8)*
+  - Fixed in `WaitTools` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages with elements that appear, become clickable and go after a delay.
+  - The suggested timeout is twice the wait, rounded up to 5 s and at least 10 s. Time before the call isn't counted, and the result says so.
+  - [ ] Confirm in the next benchmark that the test's login timeout comes from the measured wait.
 
 - [ ] **7. Say which controls a visible toast covers.** *(S#32, S#34)*
   - **Problem:** the toast covered the close button, but it had gone by the time the agent clicked. A test runs faster and would hit it. The wait report doesn't mention it.

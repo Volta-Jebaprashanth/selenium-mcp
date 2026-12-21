@@ -900,6 +900,34 @@ class ChromeIntegrationTest {
     }
 
     @Test
+    void anElementWaitSaysHowLongItTook() {
+        tools.navigateTo(baseUrl + "/controls");
+        WaitTools waits = new WaitTools(sessions);
+
+        String already = waits.waitForVisible("id", "go", 5, null, null);
+        assertTrue(already.matches("(?s)Element is now visible \\(waited \\d+ms, met on the first check\\)\\. .*"), already);
+
+        String slow = "(?s) \\(waited [1-4](\\.\\d)?s\\)\\. In the test, a timeout of 10s leaves headroom\\. .*";
+        tools.executeScript("setTimeout(() => document.body.insertAdjacentHTML('beforeend', "
+                + "'<button id=late>Late</button>'), 1500)");
+        String present = waits.waitForPresent("id", "late", 10, null, null);
+        assertTrue(present.matches("Element is now present in the DOM" + slow), present);
+
+        tools.executeScript("const b = document.getElementById('late'); b.style.display = 'none';"
+                + "setTimeout(() => b.style.display = '', 1500)");
+        String visible = waits.waitForVisible("id", "late", 10, null, null);
+        assertTrue(visible.matches("Element is now visible" + slow), visible);
+
+        tools.executeScript("setTimeout(() => document.getElementById('save').disabled = false, 1500)");
+        String clickable = waits.waitForClickable("id", "save", 10, null, null);
+        assertTrue(clickable.matches("Element is now clickable" + slow), clickable);
+
+        tools.executeScript("setTimeout(() => document.getElementById('late').remove(), 1500)");
+        String invisible = waits.waitForInvisible("id", "late", 10, null, null);
+        assertTrue(invisible.matches("Element is now invisible" + slow), invisible);
+    }
+
+    @Test
     void aToastOverATargetIsNamedWithTheWaitForItToGo() {
         tools.navigateTo(baseUrl + "/toast");
         ElementQueryTools query = new ElementQueryTools(sessions);

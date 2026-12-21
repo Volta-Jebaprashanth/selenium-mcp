@@ -348,7 +348,7 @@ main:
 
 | Tool | Description |
 | --- | --- |
-| `waitForVisible` / `waitForClickable` / `waitForPresent` / `waitForInvisible` | Explicit waits on an element, with configurable timeout (default 10s). |
+| `waitForVisible` / `waitForClickable` / `waitForPresent` / `waitForInvisible` | Explicit waits on an element, with configurable timeout (default 10s). The result says how long the wait took and suggests a timeout for the test: twice that, and at least 10s. Time before the call, such as the previous step's own wait, isn't counted. |
 | `waitForTextPresent` | Waits until an element contains given text. |
 | `waitForTitleContains` / `waitForUrlContains` | Waits on page title / URL. |
 | `waitForPageLoad` | Waits until `document.readyState` is `"complete"`. |

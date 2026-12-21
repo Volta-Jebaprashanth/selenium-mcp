@@ -7,6 +7,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,6 +20,29 @@ class WaitToolsTest {
     Path temp;
 
     private final BrowserSessions sessions = new BrowserSessions(5);
+
+    @Test
+    void aWaitSaysHowLongItTookAndSuggestsATimeout() {
+        assertEquals(" (waited 3.2s). In the test, a timeout of 10s leaves headroom. Time before this call, such as the "
+                + "previous step's own wait, isn't counted: add it if the test won't wait there.",
+                WaitTools.waitedNote(Duration.ofMillis(3200)));
+    }
+
+    @Test
+    void aWaitMetOnTheFirstCheckDoesNotReadAsNotNeeded() {
+        String note = WaitTools.waitedNote(Duration.ofMillis(40));
+
+        assertTrue(note.startsWith(" (waited 40ms, met on the first check). Keep the wait in the test if"), note);
+        assertFalse(note.contains("headroom"), note);
+    }
+
+    @Test
+    void theSuggestedTimeoutIsTwiceTheWaitRoundedUpAndAtLeastTheDefault() {
+        assertEquals(10, WaitTools.suggestedTimeoutSeconds(Duration.ofMillis(500)));
+        assertEquals(10, WaitTools.suggestedTimeoutSeconds(Duration.ofSeconds(5)));
+        assertEquals(15, WaitTools.suggestedTimeoutSeconds(Duration.ofMillis(5001)));
+        assertEquals(60, WaitTools.suggestedTimeoutSeconds(Duration.ofSeconds(29)));
+    }
 
     @Test
     void theHelperClassGoesToWaitsJavaAndTheRestStaysInline() throws Exception {
