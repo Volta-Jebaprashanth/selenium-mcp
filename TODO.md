@@ -57,8 +57,10 @@ Impact is on tokens unless noted. XS is under an hour of developer work, S up to
 | 8 | Warn after typing into a search-as-you-type field | Medium | S | – |
 | 9 | Safer Java for "wait until the field is filled" | None, test quality | XS | – |
 | 10 | Outline: keep the children of a zero-size wrapper | None seen in this run | XS | – |
+| 11 | Tell the agent to group independent calls in one turn | Medium, a guess | XS | – |
+| 12 | Outline a popup in the result of the click that opened it | Medium, a guess | M | 1, 2, benchmark |
 
-Suggested order: 1, 2, 9 and 10 together (small, mostly the same file), then 4 and 3, then 5A, 7, 8 and 6, then the benchmark.
+Suggested order: 1, 2, 9 and 10 together (small, mostly the same file) with 11, then 4 and 3, then 5A, 7, 8 and 6, then the benchmark. Decide on 12 from its results.
 
 ## P1: biggest savings
 
@@ -97,7 +99,13 @@ Suggested order: 1, 2, 9 and 10 together (small, mostly the same file), then 4 a
 - [ ] **5. Fewer and smaller screenshots.** *(T#13, T#24, T#34, T#36, T#39, T#48, T#54)* Not in the analysis as an item.
   - Four made up for something the text output didn't show; items 1, 2, 6 and 8 address those. T#34, T#36 and T#54 only confirmed what text results had said or could say.
   - [ ] **A.** Say in `takeScreenshot`'s description that an image costs far more than an outline, and that `getPageOutline`, `getText` and the `[feedback]`/`[fields]` notes confirm state for less. Check that `core` stays within 15%.
-  - [ ] **B.** Measure one screenshot with `/context` first. If it is as large as estimated, return inline images scaled down (say 1280 px wide), saying so in the caption. Files saved with `filePath` stay full size.
+  - [ ] **B.** Return smaller inline images, with a size the agent can choose.
+    - **Measure first.** Take one screenshot and check its cost with `/context`. Then compare 400, 800 and 1280 px wide on the same page: tokens, and whether the agent can still read labels and field values. By width × height / 750, a 4:3 image is roughly 160, 640 and 1,640 tokens.
+    - **Change:** a size option on `takeScreenshot`: small (about 400 px wide) for layout, an open popup or a blank page, and full for reading text. Pick the default from the measurement; 800 px is the candidate. Keep the page's proportions, and never enlarge.
+    - Say in the caption that the image was scaled down, from what size, and how to get the full one. Files saved with `filePath` stay full size.
+    - **Only when asked for.** Don't attach an image to every action result: at 54 calls that is about 8,600 tokens, mostly repeating the text.
+    - **Risk:** if the small image can't be read, the agent pays for both and makes an extra call. T#24 and T#39 were taken to read labels.
+    - **Test:** width and proportions of a scaled image, a page narrower than the limit, the caption, and a full-size saved file. The new parameter adds to the tool's schema: if it is in `core`, check the 15% limit.
 
 ## P2: fewer wasted calls
 
@@ -118,6 +126,20 @@ Suggested order: 1, 2, 9 and 10 together (small, mostly the same file), then 4 a
   - **Change:** if the step set off no request and the field has `aria-autocomplete`, `role=combobox` or an open menu beside it, add one short line: "Looks like search-as-you-type: wait for the exact option (waitForVisible here, Waits.clickable in the test)."
   - Don't hold `sendKeys` open to catch the request. That is a hidden wait.
   - **Test:** a debounced field with an open menu gets the note, login fields don't, and the step takes no longer.
+
+- [ ] **11. Tell the agent to group independent calls in one turn.** Not in the analysis.
+  - **Problem:** every turn sends the whole conversation again. Caching makes that cheaper, not free. Calls made in the same turn share one re-read.
+  - **Change:** one sentence in the server instructions (`spring.ai.mcp.server.instructions` in `application.properties`): make calls that don't depend on each other in the same turn, such as reading several elements or typing into the fields of a simple form. Don't group a step with one that needs its result, or with one that may change the page under it.
+  - **Check first** that typing calls grouped in one turn run in the order given in the clients we support. The server runs one call at a time, but takes them in the order they arrive. If the order isn't certain, limit the advice to reads.
+  - **Check after:** count turns as well as calls in the benchmark. The number of calls won't drop.
+
+- [ ] **12. Outline a popup in the result of the click that opened it.** *(T#23)* Not in the analysis. **Build only if** the agent still asks for an outline after each popup once items 1 and 2 are done.
+  - **Problem:** a click that opens a popup is usually followed by a `getPageOutline` call for it.
+  - **Change:** when a dialog is open after a click and wasn't before, add a short outline of that dialog only. Set a size limit, and say how many controls were left out.
+  - Report what is there when the click returns; **don't wait** for the popup. If it opens later or is still loading, say nothing or say it may be incomplete (item 7).
+  - **Risk:** it adds text to a `click` result, against item 4. The popup in this run took ~3,000 characters for 48 controls, wasted if the agent outlines it again anyway.
+  - Run no page script while a JavaScript alert is open.
+  - **Test:** a click that opens a dialog, a click inside a dialog that was already open, a dialog over the size limit, and a click that opens an alert.
 
 ## P3: correctness, no token effect
 
@@ -153,6 +175,12 @@ Without `--toolsets`, a client is sent all tools: ~104,000 characters, against ~
   - `input#status`-style locators are back in the test.
   - The test's login timeout comes from a measured wait. The only explicit wait in this run passed at once, so that fix is still unconfirmed.
   - The duplicate-match note helps when a click hits the wrong element. It is shipped and tested, but no benchmark run is known to have triggered it.
+- [ ] **Decide whether to report requests by default, when tracking is off.** Today an action result mentions the requests it set off only if the agent turned tracking on (`networkIdleMillis`).
+  - **Measure first:** in how many runs the agent leaves tracking off, and how many failed calls were due to timing rather than a wrong locator, frame or window. Include runs whose prompt doesn't mention tracking.
+  - **Build it only if** agents often skip tracking and timing failures follow.
+  - **If built, report without waiting:** "This step started 2 requests, still running; the test needs a wait here." The default stays `AutoWaitSettings.NONE`. Waiting for network idle by default would be a hidden wait.
+  - **Known gap:** without an idle window, a request that starts after the action returns can only be reported in the next step's result.
+  - **Cost:** it adds text to action results, so keep it to one line and say nothing when there were no requests.
 
 ## Working well: don't lose these while cutting tokens
 
