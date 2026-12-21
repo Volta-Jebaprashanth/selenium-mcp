@@ -1,6 +1,6 @@
 # TODO: Selenium MCP improvements
 
-Open work only. It comes from the selenium-mcp run of 21 Dec 2026, made after the first round of fixes, compared with the Playwright MCP run of 16 Dec. Playwright was not re-run.
+Open work, plus items ticked off since the last run. It comes from the selenium-mcp run of 21 Dec 2026, made after the first round of fixes, compared with the Playwright MCP run of 16 Dec. Playwright was not re-run.
 
 - **Analysis:** [mcp-comparison-after-fix/analysis.md](mcp-comparison-after-fix/analysis.md)
 - **Call log of the new run:** [mcp-comparison-after-fix/handover-selenium-mcp.md](mcp-comparison-after-fix/handover-selenium-mcp.md). S#n below is a call number in it.
@@ -31,7 +31,7 @@ Do 1–4 first: they are small, and they fix or expose code that already exists.
 
 | # | Item | Impact | Size | Depends on |
 | --- | --- | --- | --- | --- |
-| 1 | Nested toasts: fixed, confirm on the test app | High | XS | – |
+| 1 | Toast observer misses nested toasts (done, confirm on the test app) | High | XS | – |
 | 2 | Don't suggest asserting on loading spinners | High | S | – |
 | 3 | Make `getPageOutline` discoverable | High | S | – |
 | 4 | Better `by` suggestions | High | S | – |
@@ -43,9 +43,9 @@ Do 1–4 first: they are small, and they fix or expose code that already exists.
 
 ## P1: fix what shipped but didn't deliver
 
-- [ ] **1. Confirm on the test app that the save toast is reported.** *(S#31–S#34)*
-  - The fix is in (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages: nested toasts, transitions, and old alerts when `<body>` changes class.
-  - **Still open:** that the test app reveals its toast this way was only inferred. Save a batch there and check for a `[feedback]` line with "Saved Successfully".
+- [x] **1. Report toasts nested in a wrapper that is revealed later.** *(S#31–S#34)*
+  - Fixed in `feedback-observer.js` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages: nested toasts, transitions, and old alerts when `<body>` changes class.
+  - [ ] Confirm on the test app that the save toast is reported. That it reveals its toast this way was only inferred. Save a batch there and check for a `[feedback]` line with "Saved Successfully".
 
 - [ ] **2. Don't suggest asserting on loading spinners.** *(S#6, S#13, S#22, S#25, S#29, S#31, S#34, S#39, S#40)*
   - **Problem:** a `role=status` spinner gets a `textToBePresentInElementLocated(..., "Loading...")` wait. That is harmful in a test, because the spinner can be gone before the wait starts. It came back on 9 results. `FeedbackNotes.of` also gives advice only for the first message, so a spinner can take that place from a real toast.
