@@ -586,6 +586,14 @@ public class Tools {
     }
 
     /**
+     * @return how the URL changed after an earlier action had returned and before the last one started, once: a
+     * second call returns {@code null}. The change names the earlier action. See {@link AutoWaiter.UrlChange}.
+     */
+    public AutoWaiter.UrlChange consumeLateUrlChange() {
+        return requireAutoWaiter().consumeLateUrlChange();
+    }
+
+    /**
      * @return the form fields the page itself changed around the last action, or {@code null} before the first.
      * See {@link FieldObserver}.
      */
@@ -776,7 +784,7 @@ public class Tools {
     // -- Script execution / scrolling --
 
     public Object executeScript(String script, Object... args) {
-        requireAutoWaiter().forgetFields();
+        requireAutoWaiter().startAfresh();
         return requireScriptRunner().executeScript(script, args);
     }
 
@@ -785,7 +793,7 @@ public class Tools {
      * A {@code null} timeout keeps the session's current setting.
      */
     public Object executeScript(String script, Duration timeout, Object... args) {
-        requireAutoWaiter().forgetFields();
+        requireAutoWaiter().startAfresh();
         return requireScriptRunner().executeScript(script, timeout, args);
     }
 
@@ -1094,8 +1102,9 @@ public class Tools {
     private void attachCollaborators(WebDriver driver) {
         this.navigator = new Navigator(driver);
         this.clickabilityChecker = new ClickabilityChecker(driver);
-        this.matchInspector = new MatchInspector(driver);
-        this.locatorCode = new LocatorCode(driver, new LocatorSuggester(driver));
+        LocatorSuggester suggester = new LocatorSuggester(driver);
+        this.matchInspector = new MatchInspector(driver, suggester);
+        this.locatorCode = new LocatorCode(driver, suggester);
         this.elementInteractor = new ElementInteractor(driver, locators, clickabilityChecker);
         this.elementInspector = new ElementInspector(driver, locators);
         this.waitHelper = new WaitHelper(driver, locators, clickabilityChecker);

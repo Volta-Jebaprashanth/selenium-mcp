@@ -90,6 +90,40 @@ class AutoWaitMessagesTest {
     }
 
     @Test
+    void anAlertThatOpensWhileSettlingIsWaitedForInsteadOfTheNetwork() {
+        WaitRecord record = lateAlert(WaitRecord.LateAlert.OPEN);
+        when(tools.getLastWaitRecord()).thenReturn(record);
+        when(tools.getWaitRecords()).thenReturn(List.of(record));
+
+        String note = AutoWaitMessages.afterAction(sessions, tools);
+
+        assertTrue(note.contains("the alert is still open. In the generated test, follow this step with: new "
+                + "WebDriverWait(driver, Duration.ofSeconds(16)).until(ExpectedConditions.alertIsPresent());"), note);
+        assertFalse(note.contains("Waits.networkIdle(driver)"), note);
+        assertTrue(StepCode.page(tools, "step();").endsWith("step(); new WebDriverWait(driver, Duration.ofSeconds(16))"
+                + ".until(ExpectedConditions.alertIsPresent());"));
+        String report = AutoWaitMessages.report(tools);
+        assertTrue(report.contains("a JavaScript alert opened after it returned -> new WebDriverWait("), report);
+        assertFalse(report.contains("Waits.networkIdle(driver)"), report);
+    }
+
+    @Test
+    void anAlertTheSessionDismissedIsSaidToBeGone() {
+        WaitRecord record = lateAlert(WaitRecord.LateAlert.DISMISSED);
+        when(tools.getLastWaitRecord()).thenReturn(record);
+
+        String note = AutoWaitMessages.afterAction(sessions, tools);
+
+        assertTrue(note.contains("made the browser dismiss it"), note);
+        assertFalse(note.contains("still open"), note);
+    }
+
+    private static WaitRecord lateAlert(WaitRecord.LateAlert alert) {
+        return new WaitRecord(1, "click By.id: delete", null, Duration.ZERO, 1, 0, Duration.ofSeconds(8), false, 0,
+                List.of(), Duration.ZERO, false, false, List.of(), List.of(), List.of(), alert);
+    }
+
+    @Test
     void aTimedOutNetworkWaitIsNotPrescribedToTheTest() {
         when(tools.getLastWaitRecord()).thenReturn(record(Duration.ZERO, 1, 0, true));
 
@@ -207,7 +241,8 @@ class AutoWaitMessagesTest {
         FeedbackObserver.Message toast = new FeedbackObserver.Message(FeedbackObserver.Kind.MESSAGE, "div.toast", ".toast",
                 "Saved", "Saved", 400, -1, List.of("By.id(\"close\")"), 0);
         when(tools.getWaitRecords()).thenReturn(List.of(new WaitRecord(1, "click By.id: save", null, Duration.ZERO,
-                0, 0, Duration.ofMillis(500), false, 0, List.of(), Duration.ZERO, false, false, List.of(), List.of(toast), List.of())));
+                0, 0, Duration.ofMillis(500), false, 0, List.of(), Duration.ZERO, false, false, List.of(), List.of(toast), List.of(),
+                WaitRecord.LateAlert.NONE)));
 
         String report = AutoWaitMessages.report(tools);
 

@@ -113,7 +113,7 @@ class FieldObserverTest {
         }));
         assertNull(checks.getLast()[1], "what the failed step acted on isn't known");
 
-        waiter.forgetFields();
+        waiter.startAfresh();
         waiter.run("click By.id: next", () -> { });
         assertNull(checks.get(checks.size() - 2)[1]);
     }

@@ -46,6 +46,7 @@ final class AutoWaitMessages {
             + "for a covering element are reported.";
 
     private static final int MAX_LATE_URLS = 5;
+    private static final int ALERT_TIMEOUT_SECONDS = 10;
 
     private static final String DELAYED_REQUESTS = "A delayed request (search-as-you-type) can still follow.";
 
@@ -92,7 +93,7 @@ final class AutoWaitMessages {
      * ({@link FeedbackNotes}), or an empty string when there is nothing to say
      */
     static String afterAction(BrowserSessions sessions, Tools tools) {
-        return waitNote(tools) + UrlNotes.forLastStep(tools) + FieldNotes.forLastStep(tools)
+        return waitNote(tools) + UrlNotes.beforeLastStep(tools) + UrlNotes.forLastStep(tools) + FieldNotes.forLastStep(tools)
                 + FeedbackNotes.forLastStep(sessions, tools);
     }
 
@@ -113,7 +114,9 @@ final class AutoWaitMessages {
                     + "plain Selenium click there fails with ElementClickInterceptedException, so in the generated test "
                     + "wait for it first: Waits.clickable(driver, <locator>).");
         }
-        if (needsFollowUp(record)) {
+        if (record.needsAlertWait()) {
+            parts.add(alertNote(record));
+        } else if (needsFollowUp(record)) {
             parts.add(settled(record) + " In the generated test, follow this step with: " + followUp(record) + ";");
         }
         if (record.networkTimedOut()) {
@@ -136,11 +139,11 @@ final class AutoWaitMessages {
     }
 
     /**
-     * @return a hint for failures a missing wait typically causes, then the fields the page changed since the
-     * previous step ({@link FieldNotes}) and the toasts and alerts it showed around this one ({@link FeedbackNotes}) - one may be what covered the target - or an empty string
+     * @return a hint for failures a missing wait typically causes, then a URL change ({@link UrlNotes}) and the
+     * fields the page changed ({@link FieldNotes}) since the previous step, and the toasts and alerts it showed around this one ({@link FeedbackNotes}) - one may be what covered the target - or an empty string
      */
     static String failureHint(BrowserSessions sessions, Tools tools, Exception e) {
-        return waitHint(tools, e) + FieldNotes.forLastStep(tools) + FeedbackNotes.forLastStep(sessions, tools);
+        return waitHint(tools, e) + UrlNotes.beforeLastStep(tools) + FieldNotes.forLastStep(tools) + FeedbackNotes.forLastStep(sessions, tools);
     }
 
     private static String waitHint(Tools tools, Exception e) {
@@ -204,7 +207,10 @@ final class AutoWaitMessages {
         if (record.needsClickableWait()) {
             needs.add("covered by " + record.coveredBy() + " -> Waits.clickable(driver, <locator>) before it");
         }
-        if (needsFollowUp(record)) {
+        if (record.needsAlertWait()) {
+            needs.add("a JavaScript alert opened after it returned -> " + followUp(record) + " after it, then answer "
+                    + "the alert, with no Waits.networkIdle/animationsIdle/afterAction before that");
+        } else if (needsFollowUp(record)) {
             needs.add(triggered(record) + " -> " + followUp(record) + " after it");
         }
         if (record.networkTimedOut()) {
@@ -236,9 +242,11 @@ final class AutoWaitMessages {
      * Whether a {@code Waits} call follows the step. {@code Waits.networkIdle} (and {@code afterAction}, which
      * includes it) throws when the network doesn't go idle in time, so a step whose network wait timed out
      * here is never followed by one: the test would fail there. Its animations still get {@code animationsIdle}.
+     * A step an alert followed gets the wait for that alert instead of either.
      */
     static boolean needsFollowUp(WaitRecord record) {
-        return record.tracked() && (networkWaitHelps(record) || record.needsAnimationWait());
+        return record.tracked()
+                && (record.needsAlertWait() || networkWaitHelps(record) || record.needsAnimationWait());
     }
 
     private static boolean networkWaitHelps(WaitRecord record) {
@@ -336,7 +344,27 @@ final class AutoWaitMessages {
         return what.isEmpty() ? "kept the page busy" : "set off " + String.join(" and ", what);
     }
 
+    /**
+     * @return what the alert that opened while the page settled means for this session and the test
+     */
+    private static String alertNote(WaitRecord record) {
+        String state = record.lateAlert() == WaitRecord.LateAlert.OPEN
+                ? "A JavaScript alert opened while the page settled after this step. The wait stopped there and the "
+                        + "alert is still open."
+                : "A JavaScript alert opened just as the session checked whether the page had settled, and that check "
+                        + "made the browser dismiss it. Repeat the flow if you need to read or accept it.";
+        return state + " In the generated test, follow this step with: " + followUp(record) + "; then accept or "
+                + "dismiss the alert. Don't call Waits.networkIdle, animationsIdle or afterAction before that: they run "
+                + "a page script, which fails while an alert is open.";
+    }
+
     static String followUp(WaitRecord record) {
+        if (record.needsAlertWait()) {
+            long waited = record.networkWaited().plus(record.animationWaited()).toMillis();
+            return "new WebDriverWait(driver, Duration.ofSeconds("
+                    + Math.max(ALERT_TIMEOUT_SECONDS, (long) Math.ceil(waited * 2 / 1000.0))
+                    + ")).until(ExpectedConditions.alertIsPresent())";
+        }
         boolean network = networkWaitHelps(record);
         boolean animations = record.needsAnimationWait();
         if (network && animations) {

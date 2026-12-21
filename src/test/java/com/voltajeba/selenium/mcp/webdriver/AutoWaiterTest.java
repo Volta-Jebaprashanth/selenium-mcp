@@ -5,6 +5,8 @@ import org.mockito.Answers;
 import org.openqa.selenium.Alert;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.NoAlertPresentException;
+import org.openqa.selenium.NoSuchElementException;
+import org.openqa.selenium.UnhandledAlertException;
 import org.openqa.selenium.WebDriver;
 
 import java.time.Duration;
@@ -36,6 +38,11 @@ class AutoWaiterTest {
     private String urlOnStatus;
     private int urlReads;
     private boolean alertOpen;
+    /** If set, an alert opens once the tracker's status has been polled. */
+    private boolean alertOnStatus;
+    /** If set, an alert opens just before a status poll, which dismisses it. */
+    private boolean alertInPoll;
+    private String window = "tab-1";
     /** The page's tracker, and the requests it has seen since the last step. A page load changes the id. */
     private String trackerId = "page-1";
     private List<Map<String, Object>> startedSince = List.of();
@@ -49,6 +56,9 @@ class AutoWaiterTest {
                 if (method.equals("getCurrentUrl")) {
                     urlReads++;
                     return urls.isEmpty() ? pageUrl : urls.poll();
+                }
+                if (method.equals("getWindowHandle")) {
+                    return window;
                 }
                 if (method.equals("switchTo")) {
                     return mock(WebDriver.TargetLocator.class, alertCall -> {
@@ -67,6 +77,10 @@ class AutoWaiterTest {
                 String script = invocation.getArgument(0);
                 scripts.add(script);
                 if (script.contains("t.status(")) {
+                    if (alertInPoll) {
+                        throw new UnhandledAlertException("dismissed");
+                    }
+                    alertOpen |= alertOnStatus;
                     if (urlOnStatus != null) {
                         pageUrl = urlOnStatus;
                     }
@@ -343,6 +357,137 @@ class AutoWaiterTest {
         }));
 
         assertNull(waiter.lastUrlChange());
+    }
+
+    @Test
+    void aUrlThatChangesAfterAStepReturnedIsPutDownToThatStepOnce() {
+        pageUrl = "https://app.test/#/login";
+        waiter.run("click By.id: login", () -> { });
+        assertNull(waiter.consumeLateUrlChange());
+
+        pageUrl = "https://app.test/#/home";
+        waiter.run("click By.id: menu", () -> { });
+
+        assertNull(waiter.lastUrlChange(), "this step changed nothing");
+        assertEquals(new AutoWaiter.UrlChange(1, "click By.id: login", "https://app.test/#/login",
+                "https://app.test/#/home"), waiter.consumeLateUrlChange());
+        assertNull(waiter.consumeLateUrlChange(), "reported once");
+        waiter.run("click By.id: item", () -> { });
+        assertNull(waiter.consumeLateUrlChange());
+    }
+
+    @Test
+    void aWindowSwitchBetweenStepsIsNotAUrlChange() {
+        pageUrl = "https://app.test/a";
+        waiter.run("click By.id: open", () -> { });
+
+        window = "tab-2";
+        pageUrl = "https://app.test/b";
+        waiter.run("click By.id: other", () -> { });
+        assertNull(waiter.consumeLateUrlChange());
+
+        pageUrl = "https://app.test/c";
+        waiter.run("click By.id: next", () -> { });
+        assertEquals(2, waiter.consumeLateUrlChange().step(), "the new window is followed from its first step");
+    }
+
+    @Test
+    void aStepThatFindsNoElementLeavesTheLateChangeToTheStepBefore() {
+        pageUrl = "https://app.test/a";
+        waiter.run("click By.id: go", () -> { });
+        assertThrows(NoSuchElementException.class, () -> waiter.run("click By.id: early", () -> {
+            throw new NoSuchElementException("not yet");
+        }));
+
+        pageUrl = "https://app.test/b";
+        assertThrows(NoSuchElementException.class, () -> waiter.run("click By.id: early", () -> {
+            throw new NoSuchElementException("still not");
+        }));
+        assertEquals("click By.id: go", waiter.consumeLateUrlChange().action(), "a failed step reports it too");
+
+        waiter.run("click By.id: there", () -> { });
+        assertNull(waiter.consumeLateUrlChange(), "and it is not reported again");
+    }
+
+    @Test
+    void aFailureThatMayHaveChangedThePageOrAScriptStartsTheUrlAfresh() {
+        pageUrl = "https://app.test/a";
+        waiter.run("click By.id: go", () -> { });
+        assertThrows(IllegalStateException.class, () -> waiter.run("navigate https://app.test/b", () -> {
+            throw new IllegalStateException("timed out");
+        }));
+        pageUrl = "https://app.test/b";
+        waiter.run("click By.id: x", () -> { });
+        assertNull(waiter.consumeLateUrlChange());
+
+        waiter.startAfresh();
+        pageUrl = "https://app.test/c";
+        waiter.run("click By.id: y", () -> { });
+        assertNull(waiter.consumeLateUrlChange());
+    }
+
+    @Test
+    void anAlertThatOpensWhileSettlingStopsTheWaitAndGetsNoMoreScripts() {
+        waiter.apply(settings(200, 200));
+        scripts.clear();
+        alertOnStatus = true;
+        statuses.add(status(false, true, 1, 1, 0));
+
+        waiter.run("click By.id: delete", () -> { });
+
+        assertTrue(scripts.getLast().contains("t.status("), "nothing runs once the alert is open: " + scripts);
+        assertEquals(1, scripts.stream().filter(s -> s.contains("t.status(")).count());
+        WaitRecord record = waiter.lastRecord();
+        assertEquals(WaitRecord.LateAlert.OPEN, record.lateAlert());
+        assertFalse(record.networkTimedOut());
+        assertTrue(record.needsWait());
+        assertEquals(1, urlReads, "the URL is not read after it either");
+    }
+
+    @Test
+    void theObserversLeaveAnAlertThatOpenedWhileSettlingAlone() {
+        AutoWaiter observed = new AutoWaiter(driver, new FeedbackObserver(driver), new FieldObserver(driver));
+        observed.apply(settings(200, 0));
+        alertOnStatus = true;
+        statuses.add(status(false, true, 1, 1, 0));
+
+        observed.run("click By.id: delete", () -> { });
+
+        assertTrue(scripts.getLast().contains("t.status("), scripts.getLast());
+    }
+
+    @Test
+    void anAlertThatOpensJustBeforeAPollIsRecordedAsDismissed() {
+        waiter.apply(settings(200, 0));
+        alertInPoll = true;
+
+        waiter.run("click By.id: delete", () -> { });
+
+        assertEquals(WaitRecord.LateAlert.DISMISSED, waiter.lastRecord().lateAlert());
+    }
+
+    @Test
+    void anAlertThatOpensDuringAPollIsNotTakenForAPageWithoutTheTracker() {
+        waiter.apply(settings(200, 0));
+        scripts.clear();
+        alertOnStatus = true;
+        statuses.add(NO_TRACKER);
+
+        waiter.run("click By.id: delete", () -> { });
+
+        assertTrue(scripts.getLast().contains("t.status("), "the tracker is not installed again: " + scripts.getLast());
+        assertEquals(WaitRecord.LateAlert.OPEN, waiter.lastRecord().lateAlert());
+        assertFalse(waiter.lastRecord().trackerLate());
+    }
+
+    @Test
+    void anAlertTheActionItselfOpenedIsNotALateOne() {
+        waiter.apply(settings(200, 0));
+
+        waiter.run("click By.id: confirm", () -> alertOpen = true);
+
+        assertEquals(WaitRecord.LateAlert.NONE, waiter.lastRecord().lateAlert());
+        assertFalse(waiter.lastRecord().needsWait());
     }
 
     @Test

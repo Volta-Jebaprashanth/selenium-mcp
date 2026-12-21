@@ -27,7 +27,7 @@ Read [AGENTS.md](AGENTS.md) first. Change what the server **reports**, not what 
 
 ## Overview
 
-Items 1–9 are done. Next is P4: measure again.
+Items 1–9 and the P3 follow-ups are done. Next is P4: measure again.
 
 | # | Item | Impact | Size | Depends on |
 | --- | --- | --- | --- | --- |
@@ -92,11 +92,17 @@ Items 1–9 are done. Next is P4: measure again.
 
 ## P3: small follow-ups from the first round
 
-Not raised by the new run. Pick them up when working nearby.
+Not raised by the new run.
 
-- [ ] **Use one source for scoped locators.** `MatchNotes.innerCss` still builds its own CSS for the duplicate-match message. Reuse `LocatorSuggester`/`LocatorCode`, now that item 4 is done.
-- [ ] **Report a URL that changes after a `NONE` step returned**, at the next action, as `[feedback]` does. A window switch between steps must not read as a URL change.
-- [ ] **Don't dismiss an alert that opens while a step settles.** A settle poll is a page script, so it can still dismiss that alert. This is rare.
+- [x] **Use one source for scoped locators.**
+  - `MatchNotes.innerCss` is gone. `MatchInspector` asks `LocatorSuggester` for the likely target's locator, and offers it only if it is unique (see [CHANGELOG.md](CHANGELOG.md)).
+- [x] **Report a URL that changes after a `NONE` step returned**, at the next action, as `[feedback]` does.
+  - Fixed in `AutoWaiter` and `UrlNotes` (see [CHANGELOG.md](CHANGELOG.md)), under every wait strategy, and tested on local pages, including a tab switch.
+  - If the next action finds no element, its failure reports the change, since the page having moved on is often why.
+  - A change after the last action, with no action following, isn't seen, and `getWaitReport` doesn't list URL changes.
+- [x] **Don't dismiss an alert that opens while a step settles.**
+  - Fixed in `AutoWaiter`, `WaitRecord` and `AutoWaitMessages` (see [CHANGELOG.md](CHANGELOG.md)). A delayed alert on a local page stayed open 30 times of 30, against 0 of 30 before.
+  - The check and the script are two driver calls, so an alert that opens between them is still dismissed, more often on a busy machine (up to 2 of 5 with several browsers running). The result then says so.
 
 ## P4: measure again
 

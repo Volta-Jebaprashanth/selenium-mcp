@@ -96,6 +96,30 @@ class UrlNotesTest {
     }
 
     @Test
+    void aLateChangeIsPutDownToTheEarlierStepWithItsWait() {
+        String note = UrlNotes.ofLate(change("https://app.test/#/login", "https://app.test/#/app/home?token=abc"));
+
+        assertEquals("\n[url] After step 3 (click By.id: go) returned, the URL changed to https://app.test/#/app/home "
+                + "(query string not shown) - that step's effect, not this one's. To wait for it, or check it, in the "
+                + "test: new WebDriverWait(driver, Duration.ofSeconds(10))"
+                + ".until(ExpectedConditions.urlContains(\"#/app/home\"));", note);
+
+        String onlyQuery = UrlNotes.ofLate(change("https://app.test/s", "https://app.test/s?q=secret"));
+        assertEquals("\n[url] After step 3 (click By.id: go) returned, only the query string of the URL changed - that "
+                + "step's effect, not this one's.", onlyQuery);
+    }
+
+    @Test
+    void aLateRedirectAfterANavigateIsReportedWithoutItsQueryString() {
+        String note = UrlNotes.ofLate(new UrlChange(1, "navigate https://app.test/home?token=abc",
+                "https://app.test/home?token=abc", "https://app.test/login"));
+
+        assertTrue(note.startsWith("\n[url] After step 1 (navigate https://app.test/home (query string not shown)) "
+                + "returned, the URL changed to https://app.test/login"), note);
+        assertFalse(note.contains("token"), note);
+    }
+
+    @Test
     void urlsAreSplitWithoutUri() {
         UrlNotes.Url url = UrlNotes.Url.parse("http://localhost:4200/app|x?y#/r?z");
 

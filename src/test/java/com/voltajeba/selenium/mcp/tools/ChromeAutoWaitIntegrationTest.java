@@ -243,6 +243,65 @@ class ChromeAutoWaitIntegrationTest {
     }
 
     @Test
+    void aRouteThatChangesAfterTheStepReturnedIsReportedWithTheNextAction() throws Exception {
+        BrowserTools browser = new BrowserTools(sessions);
+        assertFalse(browser.click("id", "routeLater", null, null, null).contains("[url]"));
+        Thread.sleep(900);
+
+        String failed = browser.click("id", "missing", null, null, 0);
+        assertTrue(failed.contains("\n[url] After step 1 (click By.id: routeLater) returned, the URL changed to "
+                + baseUrl + "/#/later - that step's effect, not this one's."), failed);
+        assertTrue(failed.contains("ExpectedConditions.urlContains(\"#/later\")"), failed);
+        assertFalse(browser.click("id", "nothing", null, null, null).contains("[url]"), "reported once");
+    }
+
+    @Test
+    void switchingToAnotherTabIsNotReportedAsAUrlChange() {
+        String first = tools.getWindowHandle();
+        tools.click(By.id("nothing"));
+        tools.openNewTab();
+        try {
+            tools.navigateTo(baseUrl + "/other");
+            tools.switchToWindow(first);
+
+            String result = new BrowserTools(sessions).click("id", "nothing", null, null, null);
+
+            assertFalse(result.contains("[url]"), result);
+        } finally {
+            tools.getWindowHandles().stream().filter(h -> !h.equals(first)).forEach(h -> {
+                tools.switchToWindow(h);
+                tools.closeCurrentWindow();
+            });
+            tools.switchToWindow(first);
+        }
+    }
+
+    @Test
+    void anAlertThatOpensWhileTheStepSettlesStaysOpen() {
+        int kept = 0;
+        for (int i = 0; i < 5; i++) {
+            tools.setAutoWait(AutoWaitSettings.NONE);
+            tools.navigateTo(baseUrl + "/");
+            tools.setAutoWait(settings(0, 1500, 200, List.of()));
+
+            String result = new BrowserTools(sessions).click("id", "alertLater", null, null, null);
+
+            assertTrue(result.contains(".until(ExpectedConditions.alertIsPresent());"), result);
+            assertFalse(result.contains("Waits.networkIdle(driver)"), result);
+            // it can still open in the few ms between the check for one and the poll; the result then says so
+            boolean open = tools.isAlertPresent();
+            assertEquals(open, result.contains("alert is still open"), result);
+            if (open) {
+                kept++;
+                assertEquals("late", tools.getAlertText());
+                tools.acceptAlert();
+            }
+        }
+        // how often depends on how busy the machine is; before the check was added, no alert survived
+        assertTrue(kept > 0, "alerts kept: " + kept + " of 5");
+    }
+
+    @Test
     void aNavigateThatLandsWhereItWasSentHasNoUrlNote() {
         String result = new BrowserTools(sessions).navigate(baseUrl + "/other");
 

@@ -27,6 +27,7 @@ import java.util.List;
  *                      it returned, or when the next action started
  * @param fieldChanges  form fields the page itself filled in, changed or cleared after the action, seen when it
  *                      returned or when the next action started
+ * @param lateAlert     whether a JavaScript alert opened while the page settled after the action
  */
 public record WaitRecord(int step, String action, String coveredBy, Duration coveredFor,
                          int requests, int animations,
@@ -34,7 +35,14 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
                          Duration animationWaited, boolean animationTimedOut,
                          boolean trackerLate, List<LateRequest> lateRequests,
                          List<FeedbackObserver.Message> coveringMessages,
-                         List<FieldObserver.Change> fieldChanges) {
+                         List<FieldObserver.Change> fieldChanges, LateAlert lateAlert) {
+
+    /**
+     * A JavaScript alert that opened after the action, while the session waited for the page to settle. The wait
+     * stops there. {@code DISMISSED} means the alert opened between the check for one and the page script that
+     * followed, so the browser dismissed it.
+     */
+    public enum LateAlert { NONE, OPEN, DISMISSED }
 
     /**
      * A request that started after the step had returned, such as search-as-you-type sending its query once
@@ -61,7 +69,8 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
                       Duration animationWaited, boolean animationTimedOut, boolean trackerLate,
                       List<LateRequest> lateRequests) {
         this(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut, pending,
-                pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, List.of(), List.of());
+                pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, List.of(), List.of(),
+                LateAlert.NONE);
     }
 
     /**
@@ -77,7 +86,7 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
     WaitRecord withLateRequests(List<LateRequest> late) {
         return new WaitRecord(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut,
                 pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, late, coveringMessages,
-                fieldChanges);
+                fieldChanges, lateAlert);
     }
 
     /**
@@ -93,14 +102,21 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
         all.addAll(more);
         return new WaitRecord(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut,
                 pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, all,
-                fieldChanges);
+                fieldChanges, lateAlert);
     }
 
     WaitRecord withFieldChanges(List<FieldObserver.Change> more) {
         List<FieldObserver.Change> all = new ArrayList<>(fieldChanges);
         all.addAll(more);
         return new WaitRecord(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut,
-                pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, coveringMessages, all);
+                pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, coveringMessages, all,
+                lateAlert);
+    }
+
+    WaitRecord withLateAlert(LateAlert alert) {
+        return new WaitRecord(step, action, coveredBy, coveredFor, requests, animations, networkWaited, networkTimedOut,
+                pending, pendingUrls, animationWaited, animationTimedOut, trackerLate, lateRequests, coveringMessages,
+                fieldChanges, alert);
     }
 
     public boolean tracked() {
@@ -141,10 +157,18 @@ public record WaitRecord(int step, String action, String coveredBy, Duration cov
     }
 
     /**
+     * @return whether an alert followed the step, which a test has to wait for before it answers it. It can't wait
+     * for the page to settle there: that takes a page script, which fails while an alert is open.
+     */
+    public boolean needsAlertWait() {
+        return lateAlert != LateAlert.NONE;
+    }
+
+    /**
      * @return whether the generated test needs a wait at this step
      */
     public boolean needsWait() {
         return needsClickableWait() || needsNetworkWait() || needsAnimationWait() || needsResultWait()
-                || leavesControlsCovered() || changesFields();
+                || leavesControlsCovered() || changesFields() || needsAlertWait();
     }
 }

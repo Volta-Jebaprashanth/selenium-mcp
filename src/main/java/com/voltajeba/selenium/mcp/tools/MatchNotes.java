@@ -10,8 +10,6 @@ import com.voltajeba.selenium.mcp.webdriver.Tools;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
  * Explains a locator that matches more than one element, for tools that act on one. Selenium acts on the
@@ -19,7 +17,8 @@ import java.util.regex.Pattern;
  * the page behind it is the usual case: the step hits the field behind, and without this note the agent
  * spends calls working out why.
  * <p>
- * On failure the note lists every match's state and how to reach the likely target. On success it is added
+ * On failure the note lists every match's state and how to reach the likely target, with the locator
+ * {@link com.voltajeba.selenium.mcp.webdriver.LocatorSuggester} proposes for it. On success it is added
  * only when the locator is an {@code id} (ids are meant to be unique) or the match used was hidden or
  * covered, so a {@code text} or {@code css} locator that is rightly ambiguous adds nothing; never when the
  * caller passed {@code index}, which chose a match on purpose.
@@ -35,7 +34,6 @@ import java.util.regex.Pattern;
 final class MatchNotes {
 
     static final int MAX_LISTED = 5;
-    private static final Pattern CSS_IDENT = Pattern.compile("-?[A-Za-z_][A-Za-z0-9_-]*");
 
     private final Tools tools;
     private final String locatorType;
@@ -130,6 +128,10 @@ final class MatchNotes {
 
     private LocatorCode.Source lookUpCode() {
         try {
+            if (tools.isAlertPresent()) {
+                // looking for the element would dismiss the alert, e.g. one the step has just opened
+                return null;
+            }
             return tools.locatorCode(by, locatorType, locatorValue);
         } catch (RuntimeException e) {
             // like the match check, the Java line is extra
@@ -170,7 +172,7 @@ final class MatchNotes {
         }
         sb.append(m.used() >= 0 ? "; this step used #" + m.used() : "; " + noneUsed(m)).append(". ");
         sb.append(listing(m)).append(' ');
-        sb.append(advice(m, locatorType, locatorValue));
+        sb.append(advice(m));
         return sb.toString().strip();
     }
 
@@ -214,76 +216,30 @@ final class MatchNotes {
         return "clickable";
     }
 
-    private static String advice(Matches m, String locatorType, String locatorValue) {
-        int target = likelyTarget(m);
+    private static String advice(Matches m) {
+        int target = m.likelyTarget();
         String test = "In the test, " + m.locator() + " finds #0";
         if (target < 0) {
             return test + ".";
         }
         if (target == 0) {
-            return test + (m.used() == 0 ? ", the one this step used, but a locator that matches only it is safer." : ".");
+            return test + (m.used() == 0 ? ", the one this step used, but " + (m.suggestion() == null
+                    ? "a locator that matches only it" : m.suggestion().by() + ", which matches only it,") + " is safer." : ".");
         }
         StringBuilder sb = new StringBuilder(test).append(". To reach #").append(target)
-                .append(m.used() == target ? " as this step did, the test needs to " : ", ");
-        String inner = innerCss(locatorType, locatorValue);
-        if (m.matches().get(target).inModal() && m.modalScope() != null && inner != null) {
-            sb.append("scope the locator to the dialog (css ").append(m.modalScope()).append(' ').append(inner).append(')');
-        } else {
-            sb.append("use a locator that matches only it");
-        }
+                .append(m.used() == target ? " as this step did, the test needs to use " : ", use ")
+                .append(m.suggestion() == null ? "a locator that matches only it"
+                        : m.suggestion().by() + ", which matches only it");
         if (m.used() == target) {
             return sb.append('.').toString();
         }
         List<String> here = new ArrayList<>();
         here.add("index=" + target + (m.visibleOnly() ? " without visibleOnly" : ""));
-        if (!m.visibleOnly() && firstVisible(m) == target) {
+        if (!m.visibleOnly() && m.first(Match::visible) == target) {
             here.add("visibleOnly=true");
         }
         sb.append("; in this session, pass ").append(String.join(" or ", here)).append('.');
         return sb.toString();
-    }
-
-    /**
-     * The match the step most likely meant: inside the open dialog if there is one, clickable rather than
-     * merely visible; -1 if none is visible.
-     */
-    static int likelyTarget(Matches m) {
-        List<Match> all = m.matches();
-        if (m.openModal() != null) {
-            int inModal = first(all, x -> x.inModal() && x.clickable());
-            if (inModal < 0) inModal = first(all, x -> x.inModal() && x.visible());
-            if (inModal >= 0) return inModal;
-        }
-        int clickable = first(all, Match::clickable);
-        if (clickable >= 0) return clickable;
-        int onscreen = first(all, x -> x.visible() && x.enabled() && x.coveredBy() == null);
-        return onscreen >= 0 ? onscreen : first(all, Match::visible);
-    }
-
-    private static int firstVisible(Matches m) {
-        return first(m.matches(), Match::visible);
-    }
-
-    private static int first(List<Match> all, java.util.function.Predicate<Match> test) {
-        for (int i = 0; i < all.size(); i++) {
-            if (test.test(all.get(i))) return i;
-        }
-        return -1;
-    }
-
-    /**
-     * @return a CSS selector equivalent to the locator, to put after a scope, or {@code null} if it has none
-     */
-    static String innerCss(String locatorType, String locatorValue) {
-        String value = locatorValue.strip();
-        return switch (locatorType.toLowerCase(Locale.ROOT)) {
-            case "id" -> CSS_IDENT.matcher(value).matches() ? "#" + value : "[id=\"" + value.replace("\"", "\\\"") + "\"]";
-            case "name" -> "[name=\"" + value.replace("\"", "\\\"") + "\"]";
-            case "css", "cssselector" -> value.contains(",") ? null : value;
-            case "classname", "class" -> CSS_IDENT.matcher(value).matches() ? "." + value : null;
-            case "tagname", "tag" -> value;
-            default -> null;
-        };
     }
 
     private static boolean isId(String locatorType) {

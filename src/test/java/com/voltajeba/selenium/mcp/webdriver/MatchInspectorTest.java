@@ -37,7 +37,8 @@ class MatchInspectorTest {
     private final WebDriver driver = mock(WebDriver.class,
             withSettings().extraInterfaces(JavascriptExecutor.class).defaultAnswer(RETURNS_DEEP_STUBS));
     private final JavascriptExecutor js = (JavascriptExecutor) driver;
-    private final MatchInspector inspector = new MatchInspector(driver);
+    private final LocatorSuggester suggester = mock(LocatorSuggester.class);
+    private final MatchInspector inspector = new MatchInspector(driver, suggester);
     private final WebElement hidden = mock(WebElement.class);
     private final WebElement covered = mock(WebElement.class);
     private final WebElement clickable = mock(WebElement.class);
@@ -50,7 +51,6 @@ class MatchInspectorTest {
         when(clickable.isDisplayed()).thenReturn(true);
         when(js.executeScript(anyString(), eq(List.of(hidden, covered, clickable)))).thenReturn(Map.of(
                 "modal", "div#batch.modal.show",
-                "modalScope", "#batch",
                 "matches", List.of(
                         state(false, null, null),
                         state(true, "div.modal-header", "behind"),
@@ -65,7 +65,6 @@ class MatchInspectorTest {
         assertEquals(3, matches.count());
         assertEquals(0, matches.used());
         assertEquals("div#batch.modal.show", matches.openModal());
-        assertEquals("#batch", matches.modalScope());
         assertFalse(matches.usedMatch().visible());
         MatchInspector.Match second = matches.matches().get(1);
         assertTrue(second.visible());
@@ -89,6 +88,24 @@ class MatchInspectorTest {
         assertEquals(1, secondVisible.index());
 
         assertEquals(-1, inspector.inspect(new FilteredBy(locator, 5, false), Duration.ZERO).used());
+    }
+
+    @Test
+    void onlyTheLikelyTargetGetsASuggestionAndOnlyAUniqueOne() {
+        LocatorSuggester.Suggestion unique = new LocatorSuggester.Suggestion(
+                "By.cssSelector(\"#batch #jobCode\")", "css", "#batch #jobCode", 1, 0);
+        when(suggester.suggest(clickable)).thenReturn(unique);
+
+        assertEquals(unique, inspector.inspect(locator, Duration.ZERO).suggestion());
+        verify(suggester, never()).suggest(hidden);
+        verify(suggester, never()).suggest(covered);
+
+        when(suggester.suggest(clickable)).thenReturn(new LocatorSuggester.Suggestion(
+                "By.name(\"job\")", "name", "job", 2, 0));
+        assertNull(inspector.inspect(locator, Duration.ZERO).suggestion());
+
+        when(suggester.suggest(clickable)).thenThrow(new IllegalStateException("gone"));
+        assertEquals(3, inspector.inspect(locator, Duration.ZERO).count(), "the states are reported without it");
     }
 
     @Test

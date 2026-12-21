@@ -534,8 +534,8 @@ class ChromeIntegrationTest {
         assertTrue(failed.startsWith("Failed to click element"), failed);
         assertTrue(failed.contains("\n[matches] id=jobCode matches 2 elements (an id should be unique); this step used #0. "
                 + "#0: covered by div#batch.modal.fade.show, behind the open dialog div#batch.modal.fade.show; "
-                + "#1: clickable, inside the open dialog. In the test, By.id: jobCode finds #0. To reach #1, scope the "
-                + "locator to the dialog (css #batch #jobCode); in this session, pass index=1."), failed);
+                + "#1: clickable, inside the open dialog. In the test, By.id: jobCode finds #0. To reach #1, use "
+                + "By.cssSelector(\"input.popup\"), which matches only it; in this session, pass index=1."), failed);
         assertEquals(null, tools.executeScript("return window.clicked || null"));
         assertEquals(scrollBefore, tools.executeScript("return window.scrollY"));
 
@@ -557,8 +557,8 @@ class ChromeIntegrationTest {
     void aHiddenFirstMatchIsExplainedOnFailureAndOnSuccess() {
         String failed = new BrowserTools(sessions).click("css", ".b", null, null, 0);
         assertTrue(failed.contains("\n[matches] css=.b matches 3 elements; this step used #0. #0: hidden; "
-                + "#1: clickable; #2: clickable. In the test, By.cssSelector: .b finds #0. To reach #1, use a locator "
-                + "that matches only it; in this session, pass index=1 or visibleOnly=true."), failed);
+                + "#1: clickable; #2: clickable. In the test, By.cssSelector: .b finds #0. To reach #1, use "
+                + "By.id(\"first\"), which matches only it; in this session, pass index=1 or visibleOnly=true."), failed);
         assertEquals(null, tools.executeScript("return window.clicked || null"));
 
         ElementQueryTools query = new ElementQueryTools(sessions);

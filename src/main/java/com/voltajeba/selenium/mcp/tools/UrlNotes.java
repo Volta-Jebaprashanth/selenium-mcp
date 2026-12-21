@@ -15,14 +15,42 @@ import com.voltajeba.selenium.mcp.webdriver.Tools;
  * the fragment for a hash route ({@code #/app/home}), else the path (with host, for another origin), else
  * the whole URL with {@code urlToBe}. A {@code navigate} that ends on the URL it asked for says nothing; one that
  * was redirected is compared with the URL it asked for rather than the page before.
+ * <p>
+ * A URL that changed only after a step had returned is reported with the next action, and put down to the earlier
+ * step, as {@link FeedbackNotes} does with toasts: under {@code AutoWaitSettings.NONE} a route that follows a
+ * response usually changes then.
  */
 final class UrlNotes {
 
     static final String PREFIX = "\n[url] ";
     static final int MAX_LENGTH = 200;
+    private static final String NAVIGATE = "navigate ";
     static final int TIMEOUT_SECONDS = 10;
 
     private UrlNotes() {
+    }
+
+    /**
+     * @return the note for a change that came after an earlier step returned and before the last action, or an
+     * empty string; each is reported once
+     */
+    static String beforeLastStep(Tools tools) {
+        try {
+            UrlChange change = tools.consumeLateUrlChange();
+            return change == null ? "" : ofLate(change);
+        } catch (RuntimeException e) {
+            return "";
+        }
+    }
+
+    static String ofLate(UrlChange change) {
+        Url before = Url.parse(change.from());
+        Url after = Url.parse(change.to());
+        boolean onlyQuery = before.withoutQuery().equals(after.withoutQuery());
+        return PREFIX + "After step " + change.step() + " (" + withoutQuery(change.action()) + ") returned, "
+                + (onlyQuery ? "only the query string of the URL changed" : "the URL changed to " + shown(after))
+                + " - that step's effect, not this one's."
+                + (onlyQuery ? "" : advice(before, after));
     }
 
     /**
@@ -46,8 +74,8 @@ final class UrlNotes {
     static String of(UrlChange change) {
         Url before = Url.parse(change.from());
         Url after = Url.parse(change.to());
-        if (change.action() != null && change.action().startsWith("navigate ")) {
-            Url requested = Url.parse(change.action().substring("navigate ".length()));
+        if (change.action() != null && change.action().startsWith(NAVIGATE)) {
+            Url requested = Url.parse(change.action().substring(NAVIGATE.length()));
             if (sameLocation(requested, after)) {
                 return "";
             }
@@ -59,6 +87,14 @@ final class UrlNotes {
             return PREFIX + "Only the query string changed (not shown: it can hold typed text or tokens).";
         }
         return PREFIX + "URL changed to " + shown(after) + "." + advice(before, after);
+    }
+
+    /**
+     * @return the action, with the query string of a {@code navigate}'s URL left out
+     */
+    private static String withoutQuery(String action) {
+        return action != null && action.startsWith(NAVIGATE)
+                ? NAVIGATE + shown(Url.parse(action.substring(NAVIGATE.length()))) : action;
     }
 
     private static String advice(Url before, Url after) {

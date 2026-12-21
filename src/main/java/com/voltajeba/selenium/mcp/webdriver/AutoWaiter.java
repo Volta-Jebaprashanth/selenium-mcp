@@ -1,8 +1,11 @@
 package com.voltajeba.selenium.mcp.webdriver;
 
+import org.openqa.selenium.ElementNotInteractableException;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.NoAlertPresentException;
+import org.openqa.selenium.NoSuchElementException;
 import org.openqa.selenium.NoSuchWindowException;
+import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.UnhandledAlertException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
@@ -47,13 +50,15 @@ import java.util.function.UnaryOperator;
  * showed it, under every strategy, because a test that clicks there sooner has to wait it out. A
  * {@link FieldObserver} does the same for form fields the page itself filled in or changed. None of them runs a
  * page script while a JavaScript alert is open, before or after the action: the browser would dismiss the
- * alert, which a plain Selenium test wouldn't do.
+ * alert, which a plain Selenium test wouldn't do. Settling asks the driver for an alert before every poll, since one
+ * can open meanwhile, and stops when there is one ({@link WaitRecord#lateAlert()}).
  * <p>
  * It also reads the URL before and after each action that succeeds (after the settle, when there is one), and
  * records a {@link UrlChange} when they differ, so the agent can turn a route change into a {@code urlContains}
  * wait. Like the page scripts, the URL isn't read while an alert is open, since that too would dismiss it.
  * Under {@link AutoWaitSettings#NONE} a route that changes only after a response isn't seen yet when the action
- * returns: no change is recorded then, which says nothing either way.
+ * returns. The URL each action left behind is therefore compared with the one the next action starts from, in the
+ * same window, and a difference is put down to the earlier action ({@link #consumeLateUrlChange()}).
  */
 public class AutoWaiter {
 
@@ -86,6 +91,8 @@ public class AutoWaiter {
     private WaitRecord last;
     private StepEnd lastEnd;
     private UrlChange urlChange;
+    private UrlChange lateUrlChange;
+    private UrlEnd lastUrl;
     private volatile Step current = Step.NONE;
 
     /**
@@ -124,6 +131,14 @@ public class AutoWaiter {
      * @param at      the page's clock at that moment, in milliseconds
      */
     private record StepEnd(int step, String tracker, long lastId, long at) {
+    }
+
+    /**
+     * The URL the last successful step left behind, to tell a change that came later.
+     *
+     * @param window the window it was read in: another one's URL can't be compared
+     */
+    private record UrlEnd(int step, String action, String url, String window) {
     }
 
     public AutoWaiter(WebDriver driver) {
@@ -222,6 +237,7 @@ public class AutoWaiter {
     private void runStep(String action, boolean keys, Supplier<ElementInteractor.Covered> body) {
         last = null;
         urlChange = null;
+        lateUrlChange = null;
         Step previous = current;
         int number = steps + 1;
         current = new Step(number, action, -1);
@@ -231,6 +247,7 @@ public class AutoWaiter {
             boolean tracking = settings.waitsAfterActions();
             boolean alertBefore = alertOpen();
             String urlBefore = alertBefore ? null : currentUrl();
+            compareWithLastUrl(urlBefore);
             if (feedback != null) {
                 if (alertBefore) {
                     feedback.skipStep(current, previous);
@@ -256,21 +273,58 @@ public class AutoWaiter {
             alertAfter = alertOpen();
             if (tracking) {
                 record(settle(action, covered, alertAfter));
+                // checked again, since an alert can open while the page settles
+                alertAfter = alertAfter || alertOpen();
             } else if (covered.by() != null) {
                 record(new WaitRecord(steps, action, covered.by(), covered.duration(), -1, -1,
                         Duration.ZERO, false, 0, List.of(), Duration.ZERO, false, false));
             }
-            // checked again after a settle, since an alert can open while it polls
-            if (urlBefore != null && !alertAfter && !(tracking && alertOpen())) {
-                String urlAfter = currentUrl();
-                if (urlAfter != null && !urlAfter.equals(urlBefore)) {
-                    urlChange = new UrlChange(steps, action, urlBefore, urlAfter);
-                }
+            String urlAfter = alertAfter ? null : currentUrl();
+            if (urlBefore != null && urlAfter != null && !urlAfter.equals(urlBefore)) {
+                urlChange = new UrlChange(steps, action, urlBefore, urlAfter);
             }
+            lastUrl = urlAfter == null ? null : new UrlEnd(steps, action, urlAfter, currentWindow());
+        } catch (RuntimeException e) {
+            if (!didNothing(e)) {
+                // a later change may be this action's, which has no step to put it down to
+                lastUrl = null;
+            }
+            throw e;
         } finally {
             current = new Step(number, action, System.currentTimeMillis());
             observeAfter(alertAfter, covered, keys);
         }
+    }
+
+    /**
+     * Notes a URL that changed since the last successful step returned.
+     *
+     * @param url the URL this step starts from, or {@code null} if it couldn't be read
+     */
+    private void compareWithLastUrl(String url) {
+        UrlEnd end = lastUrl;
+        if (end == null || url == null) {
+            lastUrl = null;
+            return;
+        }
+        if (url.equals(end.url())) {
+            return;
+        }
+        if (end.window() == null || !end.window().equals(currentWindow())) {
+            lastUrl = null;
+            return;
+        }
+        lateUrlChange = new UrlChange(end.step(), end.action(), end.url(), url);
+        // if this step fails, the next one must not report the same change again
+        lastUrl = new UrlEnd(end.step(), end.action(), url, end.window());
+    }
+
+    /**
+     * @return whether {@code e} says the action never reached its element, so it can't have changed the page
+     */
+    private static boolean didNothing(RuntimeException e) {
+        return e instanceof NoSuchElementException || e instanceof StaleElementReferenceException
+                || e instanceof ElementNotInteractableException;
     }
 
     private void observeFieldsBefore(Step previous, boolean alertOpen) {
@@ -380,6 +434,16 @@ public class AutoWaiter {
     }
 
     /**
+     * @return how the URL changed between an earlier action's return and the start of the last one, once, or
+     * {@code null}. The change names the earlier action: the last one that succeeded.
+     */
+    public UrlChange consumeLateUrlChange() {
+        UrlChange change = lateUrlChange;
+        lateUrlChange = null;
+        return change;
+    }
+
+    /**
      * @return the fields the page itself changed around the last action, or {@code null} if none are observed
      */
     public FieldObserver.StepFields lastFieldChanges() {
@@ -387,10 +451,11 @@ public class AutoWaiter {
     }
 
     /**
-     * Says that something other than a step or the page may change form fields now, such as a script the agent
-     * runs, so that the next step doesn't put that down to the page.
+     * Says that something other than a step or the page may change form fields or the URL now, such as a script
+     * the agent runs, so that the next step doesn't put that down to the page.
      */
-    public void forgetFields() {
+    public void startAfresh() {
+        lastUrl = null;
         if (fields != null) {
             fields.startAfresh();
         }
@@ -475,6 +540,8 @@ public class AutoWaiter {
         last = null;
         lastEnd = null;
         urlChange = null;
+        lateUrlChange = null;
+        lastUrl = null;
     }
 
     /**
@@ -520,6 +587,14 @@ public class AutoWaiter {
         }
     }
 
+    private String currentWindow() {
+        try {
+            return driver.getWindowHandle();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     /**
      * @param alertOpen an alert is open, so the page can't be checked without dismissing it: nothing is waited for
      */
@@ -553,7 +628,7 @@ public class AutoWaiter {
                 status == null ? 0 : status.requests(), status == null ? 0 : status.animations(),
                 networkWaited, networkTimedOut, networkTimedOut && status != null ? status.pending() : 0,
                 networkTimedOut && status != null ? status.pendingUrls() : List.of(),
-                animationWaited, animationTimedOut, settling.trackerLate);
+                animationWaited, animationTimedOut, settling.trackerLate).withLateAlert(settling.alert);
     }
 
     /**
@@ -563,6 +638,7 @@ public class AutoWaiter {
         Status latest;
         boolean trackerLate;
         boolean blocked;
+        WaitRecord.LateAlert alert = WaitRecord.LateAlert.NONE;
 
         /**
          * Waits for {@code done}, with the idle time for {@code phase} counted from now - as the generated
@@ -572,23 +648,33 @@ public class AutoWaiter {
          * or a closed window means the page can't be checked, in which case there is nothing to wait on
          */
         boolean await(String phase, long deadline, long networkIdle, long animationIdle, Predicate<Status> done) {
+            if (stoppedByAlert()) {
+                return true;
+            }
             try {
                 ((JavascriptExecutor) driver).executeScript(RESTART_IDLE_JS, phase);
             } catch (UnhandledAlertException | NoSuchWindowException e) {
-                blocked = true;
+                block(e);
                 return true;
             } catch (WebDriverException e) {
                 rethrowIfBrowserGone(e);
             }
             while (true) {
+                if (stoppedByAlert()) {
+                    return true;
+                }
                 Status status;
                 try {
                     status = poll(networkIdle, animationIdle);
                 } catch (UnhandledAlertException | NoSuchWindowException e) {
-                    blocked = true;
+                    block(e);
                     return true;
                 }
                 if (status == Status.MISSING) {
+                    if (stoppedByAlert()) {
+                        // one that opens while the script runs makes it return nothing, and is still there
+                        return true;
+                    }
                     trackerLate = true;
                     install();
                 } else if (status != null) {
@@ -606,6 +692,26 @@ public class AutoWaiter {
                     Thread.currentThread().interrupt();
                     return false;
                 }
+            }
+        }
+
+        /**
+         * Asks the driver before each script, because the script itself would dismiss the alert.
+         */
+        private boolean stoppedByAlert() {
+            if (!alertOpen()) {
+                return false;
+            }
+            blocked = true;
+            alert = WaitRecord.LateAlert.OPEN;
+            return true;
+        }
+
+        private void block(WebDriverException e) {
+            blocked = true;
+            if (e instanceof UnhandledAlertException) {
+                // it opened after the check just before the script, too late to keep it
+                alert = alertOpen() ? WaitRecord.LateAlert.OPEN : WaitRecord.LateAlert.DISMISSED;
             }
         }
     }
