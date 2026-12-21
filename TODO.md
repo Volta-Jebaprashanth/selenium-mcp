@@ -1,133 +1,174 @@
 # TODO: Selenium MCP improvements
 
-Open work, plus items ticked off since the last run. It comes from the selenium-mcp run of 21 Dec 2026, made after the first round of fixes, compared with the Playwright MCP run of 16 Dec. Playwright was not re-run.
+**Goal: use fewer tokens** without giving weaker material for the generated test. Open work only, ordered by expected saving.
 
-- **Analysis:** [mcp-comparison-after-fix/analysis.md](mcp-comparison-after-fix/analysis.md)
-- **Call log of the new run:** [mcp-comparison-after-fix/handover-selenium-mcp.md](mcp-comparison-after-fix/handover-selenium-mcp.md). S#n below is a call number in it.
-- **Playwright's call log:** [mcp-comparison/handover-playwright-mcp.md](mcp-comparison/handover-playwright-mcp.md) (P#n).
-- **Finished items**, with their design notes, are in this file's git history (`git show ea3e31a:TODO.md`) and in [CHANGELOG.md](CHANGELOG.md).
+It comes from the selenium-mcp run of 21 Dec 2026 made after the second round of fixes (commit `a9addec`), compared with the earlier runs and with the Playwright MCP run of 16 Dec. Playwright was not re-run.
 
-The causes below were checked against the code at `ea3e31a`. Anything not confirmed is marked as such.
+- **Analysis:** [mcp-comparison-after-fix-2/analysis.md](mcp-comparison-after-fix-2/analysis.md)
+- **Call log of this run:** [mcp-comparison-after-fix-2/handover-selenium-mcp.md](mcp-comparison-after-fix-2/handover-selenium-mcp.md). T#n below is a call number in it.
+- **Finished items**, with their design notes: `git show a9addec:TODO.md` and [CHANGELOG.md](CHANGELOG.md).
 
-## Where things stand
+## Where the tokens go
 
-- **Better than Playwright, keep:** wait evidence per step, `By` locators and `[java]` lines, "clickable" meaning not covered, icon buttons, URL waits, passwords never echoed.
-- **Still behind Playwright:** more calls (43 vs 37) and about 10% more output for steps 1–7, and it missed the save toast that Playwright caught.
-- **Two shipped features didn't deliver:** toast reporting missed the one toast that mattered (items 1 and 2), and `getPageOutline` was never used (item 3). Both are fixed since, but not yet confirmed in a new run.
+About 52,000 characters of output over 59 calls, plus 7 screenshots. Character counts are the agent's estimates by eye.
+
+| Source | Calls | Characters | What drives it | Item |
+| --- | --- | --- | --- | --- |
+| `getPageElements` | 16 | ~20,100 | About 12,300 of it (T#18, T#26, T#27, T#40, T#43, T#44) made up for gaps in the outline | 1, 2, 6 |
+| `click` results | 14 | ~10,800 | Grew from ~4,100 in the first run. Advice is repeated in every result | 4 |
+| `getPageOutline` | 10 | ~9,900 | Four of the calls returned only 2 logos or a page still loading | 1, 7 |
+| `getWaitReport` and `getWaitCodeSnippets` | 2 | ~9,200 | Full XPaths, long URLs, monitoring traffic, general rules | 3 |
+| Screenshots | 7 | Not counted | Perhaps 1,800–2,800 tokens each. If so, the seven cost at least as much as all the text (~13,000 tokens) | 1, 2, 5, 6 |
+| Tool list, `core` | – | ~15,000 | Paid once per chat | – |
+| Tool list, `all` (the default) | – | ~104,000 | Paid once per chat, unless the client loads tools on demand | Decision below |
+
+Token figures use about 4 characters per token, and width × height / 750 for images. They are rough: check them with `/context` in the next run. Every call also sends the conversation again, so fewer calls save tokens too.
+
+| Steps 1–7 | Initial | Fix 1 | Fix 2 | Playwright | Target |
+| --- | --- | --- | --- | --- | --- |
+| Output characters | ~54,600 | ~60,700 | ~42,000 | ~54,400 | **30,000 or less** |
+| Tool calls | 49 | 43 | 54 | 37 | **43 or fewer** |
+| Screenshots | 4 | 8 | 7 | 0 | **3 or fewer** |
 
 ## Rules for every item
 
 Read [AGENTS.md](AGENTS.md) first. Change what the server **reports**, not what it **does**: a step must still fail where plain Selenium fails.
 
 - **No hidden waits**, retries, JavaScript clicks or automatic fallback to another match.
-- **Keep reporting scripts out of `STATE_FN` and `wait-tracker.js`.** Both ship in the generated `Waits` helper. Item 5 is the one exception, because it extends the tracker itself.
-- **One script per question**, not one WebDriver call per element. Reporting must not scroll or change the page.
+- **Shorten the wording, not the evidence.** Don't drop a wait, a locator or a warning silently.
+- **No new `core` tool.** `core` was 14.37% of the full list when last measured, against a limit of 15%.
+- **Keep reporting scripts out of `STATE_FN` and `wait-tracker.js`.** Both ship in the generated `Waits` helper.
 - **Run no page script while a JavaScript alert is open.** It dismisses the alert.
 - **Each item needs** tests next to the existing ones, a CHANGELOG entry, and a README update if a tool's behaviour changes.
 
 ## Overview
 
-Items 1–9 and the P3 follow-ups are done. Next is P4: measure again.
+Impact is on tokens unless noted. XS is under an hour of developer work, S up to a day, M a few days.
 
 | # | Item | Impact | Size | Depends on |
 | --- | --- | --- | --- | --- |
-| 1 | Toast observer misses nested toasts (done, confirm on the test app) | High | XS | – |
-| 2 | Don't suggest asserting on loading spinners (done) | High | S | – |
-| 3 | Make `getPageOutline` discoverable (done, confirm in the next benchmark) | High | S | – |
-| 4 | Better `by` suggestions (done, confirm in the next benchmark) | High | S | – |
-| 5 | Wait report: late effects (done, confirm in the next benchmark) | High | XS (A), M (B) | – |
-| 6 | Say how long an explicit wait took (done, confirm in the next benchmark) | Medium | XS | – |
-| 7 | Say which controls a visible toast covers (done, confirm in the next benchmark) | Medium | M | 1, 2 |
-| 8 | Report fields the app filled in (done, confirm in the next benchmark) | Medium | M | – |
-| 9 | Report server and browser versions (done) | Low | XS | – |
+| 1 | Outline: list links without an `href` | High | XS | – |
+| 2 | Outline: list fields inside a button | High | S | – |
+| 3 | Shorter wait report and snippets | High | M | – |
+| 4 | Say advice once, not in every action result | High | S | – |
+| 5 | Fewer and smaller screenshots | High, if the estimate holds | XS (A), S (B) | Measure first (B) |
+| 6 | Outline: nearby label for unnamed controls | Medium | M | 2 |
+| 7 | Outline: say when the page is still loading | Medium | S | – |
+| 8 | Warn after typing into a search-as-you-type field | Medium | S | – |
+| 9 | Safer Java for "wait until the field is filled" | None, test quality | XS | – |
+| 10 | Outline: keep the children of a zero-size wrapper | None seen in this run | XS | – |
 
-## P1: fix what shipped but didn't deliver
+Suggested order: 1, 2, 9 and 10 together (small, mostly the same file), then 4 and 3, then 5A, 7, 8 and 6, then the benchmark.
 
-- [x] **1. Report toasts nested in a wrapper that is revealed later.** *(S#31–S#34)*
-  - Fixed in `feedback-observer.js` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages: nested toasts, transitions, and old alerts when `<body>` changes class.
-  - [ ] Confirm on the test app that the save toast is reported. That it reveals its toast this way was only inferred. Save a batch there and check for a `[feedback]` line with "Saved Successfully".
+## P1: biggest savings
 
-- [x] **2. Don't suggest asserting on loading spinners.** *(S#6, S#13, S#22, S#25, S#29, S#31, S#34, S#39, S#40)*
-  - Fixed in `feedback-observer.js`, `FeedbackObserver` and `FeedbackNotes` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages.
-  - After the first time in a session, a spinner that comes and goes within a step isn't mentioned. One still shown when the step ends, or that started after the previous step returned, still is: item 5 needs it.
+- [ ] **1. Outline: list links without an `href`.** *(T#12, T#14, T#17)*
+  - **Problem:** the outline returned 2 logos on a page with 17 visible menu links. It cost a screenshot, ~3,500 characters of `getPageElements` (T#18) and about 4 calls.
+  - **Cause:** `itemKind` counts an `<a>` only with an `href` (`PageOutliner.java:57`), and `isInteractive` also accepts only `href` or `onclick` (`ClickabilityChecker.java:35`). The links aren't counted as hidden either, so nothing hints at the gap.
+  - **Change:** in `KIND_FN`, also count an `<a>` that has text or a name and shows a pointer cursor. Leave `isInteractive` alone: it is part of `STATE_FN`.
+  - **Test:** in `ChromeIntegrationTest`, a link with only a click listener is listed, and a plain `<a name>` anchor isn't. The current test page gives every menu link an `href`, which is why this was missed.
+  - [ ] Check on the test app that its menu links really have no `href`. That is inferred: it was reproduced only on a local page.
 
-- [x] **3. Make `getPageOutline` discoverable.** *(S#7, S#9, S#15, S#20)*
-  - Moved to `core`, named first in the server instructions, and pointed to by `getPageElements` (see [CHANGELOG.md](CHANGELOG.md)).
-  - `core` is now 14.37% of the full list (14,969 of 104,151 characters). The limit is 15%, so little room is left for another `core` tool.
-  - [ ] Confirm in the next benchmark that the agent uses it (see P4).
+- [ ] **2. Outline: list fields inside a button.** *(T#21, T#23, T#42)*
+  - **Problem:** the app has `<button><input id="batchNumber"></button>`. The outline showed only unnamed buttons sharing one id, so the agent spent ~7,300 characters (T#26, T#27, T#43, T#44) finding the inputs. The test also got a layout-based XPath where earlier runs had `By.id("status")`.
+  - **Cause:** `walk()` doesn't look inside a `BUTTON` (`PageOutliner.java:215`).
+  - **Change:** after listing a button or link, also walk its descendants for `input`, `select` and `textarea`, and list them indented below it. Leave out other children.
+  - **Test:** a button holding an input whose id is repeated by menu options gives `input#batchNumber`. A button holding only an icon still gives one line.
 
-- [x] **4. Suggest better `by` locators.** *(S#20, S#23, S#36, S#42)*
-  - Fixed in `LocatorSuggester` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages: `tag#id` for repeated ids, no whole-container text, and table rows found by one button, link or cell.
-  - Text is still offered when it is a single piece, even inside a child, so a menu's `<li><i></i><span>Labor</span></li>` keeps its locator.
-  - [ ] Confirm in the next benchmark that fewer suggestions are rewritten by hand (about 5 in this run).
+- [ ] **3. Shorter wait report and snippets.** *(T#55, T#56)*
+  - **Problem:** the report grew from ~3,300 to ~6,300 characters and was the largest output of the run. The snippets add ~2,900.
+  - **Change in `AutoWaitMessages.report`:**
+    - Group steps that need the same call: "`Waits.afterAction` after steps 7, 8, 11, 13".
+    - Shorten long locators, since the step number identifies the action, and print each host once.
+    - When one URL starts late after two or more different steps, list it once as "probably background", with a ready `ignoreUrls` value. Judge by recurrence, not by a list of vendors, and say "probably": an app's own polling looks the same.
+  - **Change in `WaitTools.USAGE_RULES`:** cut what the server instructions and the report already say. Give the Firefox/Safari rule only on those browsers.
+  - **Test:** in `AutoWaitMessagesTest`, grouping, one URL late after two steps, and a single late application request that keeps its own line.
+  - **Aim:** ~3,000 characters for the report and ~1,500 for the snippets.
 
-- [x] **5. Include late effects in the wait report.** *(S#37, S#39, S#44)*
-  - Fixed in `wait-tracker.js`, `AutoWaiter`, `WaitRecord` and `AutoWaitMessages` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages with a debounced input.
-  - Only requests that start within 5 s of the step are put down to it (`AutoWaiter.LATE_WINDOW_MILLIS`). An agent often takes longer than that to choose its next step, and polling or monitoring calls made meanwhile would flag nearly every step.
-  - [ ] Confirm in the next benchmark that typing the batch number is listed with its suggestion request, and that the test waits for the suggestion rather than a 3 s quiet period.
+- [ ] **4. Say advice once, not in every action result.** *(T#16, T#28, T#30, T#33, T#35)* Not in the analysis; found by reading the code.
+  - **Problem:** `click` results averaged ~770 characters, against ~310 in the first run.
+  - **Cause:**
+    - The wait is printed twice: in the `[java]` line (`StepCode.line`) and again in `[auto-wait]` as "In the generated test, follow this step with: ..." (`AutoWaitMessages.java:120`).
+    - `FieldNotes` repeats "Don't hard-code a generated value ..." with every filled field.
+    - `FeedbackNotes` repeats "It is transient ... make a lasting result the main assertion" with every message.
+  - **Change:** drop the second copy of the wait when the `[java]` line has it. Give each general explanation once per session, as the loading-indicator advice already does (`sessions.loadingAdviceGiven`). Always keep the facts and the specific wait.
+  - **Test:** `StepCodeTest`, `FieldNotesTest`, `FeedbackNotesTest` and `AutoWaitMessagesTest`: the first result has the explanation, the second only the fact and the wait. An action without a `[java]` wait still gets it from `[auto-wait]`.
 
-## P2: tell the agent more about each step
+- [ ] **5. Fewer and smaller screenshots.** *(T#13, T#24, T#34, T#36, T#39, T#48, T#54)* Not in the analysis as an item.
+  - Four made up for something the text output didn't show; items 1, 2, 6 and 8 address those. T#34, T#36 and T#54 only confirmed what text results had said or could say.
+  - [ ] **A.** Say in `takeScreenshot`'s description that an image costs far more than an outline, and that `getPageOutline`, `getText` and the `[feedback]`/`[fields]` notes confirm state for less. Check that `core` stays within 15%.
+  - [ ] **B.** Measure one screenshot with `/context` first. If it is as large as estimated, return inline images scaled down (say 1280 px wide), saying so in the caption. Files saved with `filePath` stay full size.
 
-- [x] **6. Say how long an explicit wait took.** *(S#8)*
-  - Fixed in `WaitTools` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages with elements that appear, become clickable and go after a delay.
-  - The suggested timeout is twice the wait, rounded up to 5 s and at least 10 s. Time before the call isn't counted, and the result says so.
-  - [ ] Confirm in the next benchmark that the test's login timeout comes from the measured wait.
+## P2: fewer wasted calls
 
-- [x] **7. Say which controls a visible toast covers.** *(S#32, S#34)*
-  - Fixed in `FeedbackObserver`, `AutoWaiter`, `FeedbackNotes` and `AutoWaitMessages` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages.
-  - It counts the controls `getPageOutline` would list, so icon buttons are included. The wait report puts it under the step that showed the toast, also with no wait strategy.
-  - A toast that appears after the last action, with no action following, isn't seen by the wait report.
-  - [ ] Confirm in the next benchmark that saving a batch reports the toast over `#close-button`.
+- [ ] **6. Outline: nearby label for unnamed controls.** *(T#23, T#24, T#39, T#40)*
+  - **Problem:** the popup's five dropdown buttons had no name, so the agent took a screenshot to match them to labels. The app's labels are plain text, not `<label>`.
+  - **Change:** when a control has no name, show the closest short text before it, marked as a guess: `input near "BATCH STATUS" By.id("status")`. Don't suggest a label-based XPath, which depends on the layout.
+  - Do item 2 first, then check whether this is still needed.
+  - **Test:** a text label beside a field, two fields in one row, and no label at all.
 
-- [x] **8. Report fields the app filled in during a step.** *(S#22, S#24, S#30)*
-  - Fixed in `FieldObserver`, `AutoWaiter`, `FieldNotes` and `AutoWaitMessages` (see [CHANGELOG.md](CHANGELOG.md)) and tested on local pages, including a number filled in after a request.
-  - Measured in headless Chrome: 14–19 ms more per click (about 75–90 ms without it), nearly the same for 20 and 1,000 fields, so it was kept.
-  - The suggested wait doesn't contain the value, because a generated number differs on the next run.
-  - Not compared: checkboxes, radio buttons, and fields that only just became visible. A field filled after the last action, with no action following, isn't seen.
-  - [ ] Confirm in the next benchmark that `#batchNo` is reported without a screenshot, and that the test waits for its value.
+- [ ] **7. Outline: say when the page is still loading.** *(T#8, T#10–T#12)*
+  - **Problem:** after the slow login, the agent spent about 4 calls on a page that hadn't finished loading. The outline looked complete.
+  - **Change:** one line when requests are in flight or a loading indicator is visible: "Still loading: 2 requests in flight (/user/authorities). This outline may be incomplete; wait for the element the next step needs."
+  - It must report, **not wait**, and stay outside `AutoWaiter.run`. Without tracking, only the indicator can be reported.
+  - **Test:** outline a page with a pending request (`/api/hang` in `ChromeAutoWaitIntegrationTest`), and an idle page that gets no such line.
 
-- [x] **9. Report the server and browser versions.**
-  - Fixed in `SystemTools`, `BrowserSession` and `BrowserTools` (see [CHANGELOG.md](CHANGELOG.md)). `connectToBrowser` and `launchDebugBrowser` report the browser version too.
-  - A jar built locally reports `<revision>` from `pom.xml` (e.g. `2.0-SNAPSHOT`), the same for every commit. For a benchmark on a local build, also record the commit.
+- [ ] **8. Warn after typing into a search-as-you-type field.** *(T#46–T#49)*
+  - **Problem:** `sendKeys` gave no hint that the list would be filtered 1.2 s later. The agent read the old options, took a screenshot and pressed ESCAPE for nothing.
+  - **Change:** if the step set off no request and the field has `aria-autocomplete`, `role=combobox` or an open menu beside it, add one short line: "Looks like search-as-you-type: wait for the exact option (waitForVisible here, Waits.clickable in the test)."
+  - Don't hold `sendKeys` open to catch the request. That is a hidden wait.
+  - **Test:** a debounced field with an open menu gets the note, login fields don't, and the step takes no longer.
 
-## P3: small follow-ups from the first round
+## P3: correctness, no token effect
 
-Not raised by the new run.
+- [ ] **9. Safer Java for "wait until the field is filled".**
+  - **Problem:** `FieldNotes.condition` suggests `attributeToBeNotEmpty(driver.findElement(...), "value")` (`FieldNotes.java:122`). It finds the element once, so a redraw during the wait throws `StaleElementReferenceException`. The agent wrote its own version instead.
+  - **Change:** suggest `d -> !d.findElement(<by>).getDomProperty("value").isEmpty()`, which is also shorter.
+  - **Test:** `FieldNotesTest` for the text, and `ChromeFieldsIntegrationTest` with a field replaced before it is filled.
 
-- [x] **Use one source for scoped locators.**
-  - `MatchNotes.innerCss` is gone. `MatchInspector` asks `LocatorSuggester` for the likely target's locator, and offers it only if it is unique (see [CHANGELOG.md](CHANGELOG.md)).
-- [x] **Report a URL that changes after a `NONE` step returned**, at the next action, as `[feedback]` does.
-  - Fixed in `AutoWaiter` and `UrlNotes` (see [CHANGELOG.md](CHANGELOG.md)), under every wait strategy, and tested on local pages, including a tab switch.
-  - If the next action finds no element, its failure reports the change, since the page having moved on is often why.
-  - A change after the last action, with no action following, isn't seen, and `getWaitReport` doesn't list URL changes.
-- [x] **Don't dismiss an alert that opens while a step settles.**
-  - Fixed in `AutoWaiter`, `WaitRecord` and `AutoWaitMessages` (see [CHANGELOG.md](CHANGELOG.md)). A delayed alert on a local page stayed open 30 times of 30, against 0 of 30 before.
-  - The check and the script are two driver calls, so an alert that opens between them is still dismissed, more often on a busy machine (up to 2 of 5 with several browsers running). The result then says so.
+- [ ] **10. Outline: keep the children of a zero-size wrapper.**
+  - **Problem:** `walk()` counts an interactive wrapper with no size as hidden and stops (`PageOutliner.java:223`), losing visible children that overflow it. Reproduced locally; no sign that it affected this run.
+  - **Change:** for a wrapper, keep walking its children after counting it as hidden.
+  - **Test:** the local case, and a `display:none` wrapper whose children stay out.
 
-## P4: measure again
+## Decision needed: should `core` be the default?
 
-- [ ] **Run the generated tests.** Both compile, but neither has been run, so the pass and fail predictions are only reasoning. Run each several times.
-- [ ] **Repeat the benchmark after items 1–5:**
-  - Run each MCP at least three times on the same day, alternating which goes first, on the test app and on one other app. The fixes were designed from the test app's flow.
-  - Run outside this repository, so AGENTS.md isn't in the agent's context, and don't let sessions see each other's findings.
-  - Record the server version (item 9), browser version, viewport, `/context` and `/cost`.
+Without `--toolsets`, a client is sent all tools: ~104,000 characters, against ~15,000 for `core`. For a client that loads the whole list up front, that is about 22,000 tokens per chat, more than every item above saves together. The benchmark already uses `core`, so its numbers don't show this.
+
+- **For:** by far the largest saving for users who never set the option. Every tool stays reachable through the gateway.
+- **Against:** it changes what existing users get, and calls to other tools take extra steps. AGENTS.md currently requires `all` as the default.
+- **Cheaper first step:** make `--toolsets core` the recommended setup in the README's install examples and leave the default alone.
+
+## P4: measure again, after items 1–5
+
+- [ ] **Run the generated tests**, several times each. They compile, but none has been run in three rounds. Each run leaves a batch behind.
+- [ ] **Repeat the benchmark:**
+  - Run each MCP at least three times on the same day, alternating which goes first, on the test app and one other app. The fixes were designed from the test app's flow.
+  - Run outside this repository, so AGENTS.md isn't in the agent's context.
+  - **Record `/context` and `/cost`.** No run has done so yet, so there is still no real token figure.
+  - Record the commit, since a local jar reports only `2.0-SNAPSHOT`, and the browser version and viewport.
   - Compare steps 1–7 separately from the wait report and close.
 - [ ] **Check in that run:**
-  - The save toast is reported, and the test asserts it.
-  - The agent uses `getPageOutline`, and output for steps 1–7 falls below the ~60,700 characters of this run. It rose 11% after the first round.
-  - Fewer screenshots are needed. This run took 8, up from 4.
-  - The duplicate-match note helps when a click hits the wrong element. It is shipped and tested, but this run never triggered it.
+  - The targets above are met.
+  - `input#status`-style locators are back in the test.
+  - The test's login timeout comes from a measured wait. The only explicit wait in this run passed at once, so that fix is still unconfirmed.
+  - The duplicate-match note helps when a click hits the wrong element. It is shipped and tested, but no benchmark run is known to have triggered it.
 
-## Closed without more work
+## Working well: don't lose these while cutting tokens
 
-- **"Optional" label for animation-only waits.** Not needed. After the filter, 12 of 18 steps were flagged, down from 16 of 17, and typing into the login fields no longer is.
-- **Cheaper gateway.** The run made no gateway calls. The real problem was that the agent didn't know what was behind it, which is item 3.
+- Toasts with their locator, and the controls they cover (T#35).
+- Fields the app filled in (T#28, T#30, T#33).
+- Requests that start after a step returned (T#49, T#55).
+- Timeout advice that names the slow request (T#7).
+- Popup outlines (T#23): ~3,000 characters for 48 controls, against ~13,500 for the same popup in the previous run.
+- `By` locators and `[java]` lines, "clickable" meaning not covered, URL changes, passwords never echoed.
 
 ## Considered and rejected
 
-- **Failing on ambiguous locators**, as Playwright's strict mode does. A Selenium test wouldn't fail there.
-- **Longer default waits or retries** to catch late requests or slow logins. These are hidden waits.
+- **Holding `sendKeys` open, longer default waits or retries.** These are hidden waits.
+- **Failing on ambiguous locators.** A Selenium test wouldn't fail there.
 - **JavaScript clicks through a covering toast.** They hide a failure the test will have.
-- **`visibleOnly` without a locator** in `getPageElements`. `getPageOutline` answers that with less output.
 - **Accessibility snapshots, refs and `fill_form`.** They don't translate to Selenium, and the snapshot missed the icon buttons.
+- **Moving `getPageOutline` out of `core`.** Output fell by almost a third in the run that first used it.
+- **`visibleOnly` without a locator** in `getPageElements`. `getPageOutline` answers that with less output.
 - **Returning early when the first check sees no activity.** The idle window is what catches a request that starts shortly after the action.
