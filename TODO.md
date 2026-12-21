@@ -27,7 +27,7 @@ Read [AGENTS.md](AGENTS.md) first. Change what the server **reports**, not what 
 
 ## Overview
 
-Items 1–8 are done. Next is item 9.
+Items 1–9 are done. Next is P4: measure again.
 
 | # | Item | Impact | Size | Depends on |
 | --- | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ Items 1–8 are done. Next is item 9.
 | 6 | Say how long an explicit wait took (done, confirm in the next benchmark) | Medium | XS | – |
 | 7 | Say which controls a visible toast covers (done, confirm in the next benchmark) | Medium | M | 1, 2 |
 | 8 | Report fields the app filled in (done, confirm in the next benchmark) | Medium | M | – |
-| 9 | Report server and browser versions | Low | XS | – |
+| 9 | Report server and browser versions (done) | Low | XS | – |
 
 ## P1: fix what shipped but didn't deliver
 
@@ -86,10 +86,9 @@ Items 1–8 are done. Next is item 9.
   - Not compared: checkboxes, radio buttons, and fields that only just became visible. A field filled after the last action, with no action following, isn't seen.
   - [ ] Confirm in the next benchmark that `#batchNo` is reported without a screenshot, and that the test waits for its value.
 
-- [ ] **9. Report the server and browser versions.**
-  - **Problem:** no benchmark run could state its server version. `getStatus` returns a fixed "Uptime: 99.9%", which isn't measured (`SystemTools.java:13`).
-  - **Fix:** put the server version in `getStatus`, remove the made-up uptime, and add the browser version to the `openBrowser` result. Read the version from `spring.ai.mcp.server.version`; don't hard-code it.
-  - **Test:** a unit test for `getStatus`, and an assertion in `ChromeIntegrationTest`.
+- [x] **9. Report the server and browser versions.**
+  - Fixed in `SystemTools`, `BrowserSession` and `BrowserTools` (see [CHANGELOG.md](CHANGELOG.md)). `connectToBrowser` and `launchDebugBrowser` report the browser version too.
+  - A jar built locally reports `<revision>` from `pom.xml` (e.g. `2.0-SNAPSHOT`), the same for every commit. For a benchmark on a local build, also record the commit.
 
 ## P3: small follow-ups from the first round
 

@@ -349,6 +349,7 @@ class ChromeIntegrationTest {
         NetworkTools network = new NetworkTools(sessions, logs);
 
         String opened = browser.openBrowser("chrome", true, false, "800x600", null, null, null, null, "netlog");
+        assertTrue(opened.matches("(?s).*chrome \\d+(\\.\\d+)+ browser opened.*"), opened);
         try {
             assertTrue(opened.contains("Network capture is on: requests are logged to " + dir), opened);
             browser.navigate(baseUrl + "/api/orders");

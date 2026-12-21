@@ -59,9 +59,14 @@ final class McpTestServer implements AutoCloseable {
         return context.getBean(McpServerTransportProviderBase.class);
     }
 
+    @SuppressWarnings("unchecked")
+    Map<String, Object> initializeResult() {
+        return mapper.readValue(initializeResult, Map.class);
+    }
+
     /** @return the initialize result's server instructions */
     String instructions() {
-        return (String) mapper.readValue(initializeResult, Map.class).get("instructions");
+        return (String) initializeResult().get("instructions");
     }
 
     JsonMapper mapper() {

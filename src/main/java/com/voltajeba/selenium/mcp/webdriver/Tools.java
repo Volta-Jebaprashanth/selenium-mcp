@@ -103,6 +103,10 @@ public class Tools {
         return session.getBrowserName();
     }
 
+    public String getBrowserVersion() {
+        return session.getBrowserVersion();
+    }
+
     /**
      * Opens a browser if one is not already open. If a browser is already open, it is reused.
      */

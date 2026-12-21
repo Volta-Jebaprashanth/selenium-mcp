@@ -103,7 +103,7 @@ public class BrowserTools {
                     t.openBrowser(browser, options);
                     t.setAutoWait(waits);
                 });
-                return note + tools.getBrowserName() + " browser opened" + sessionSuffix(name) + "."
+                return note + browserOf(tools) + " browser opened" + sessionSuffix(name) + "."
                         + AutoWaitMessages.sessionOpened(tools)
                         + networkLogs.onSessionOpened(name, tools);
             } catch (IllegalArgumentException e) {
@@ -149,7 +149,7 @@ public class BrowserTools {
                     t.attachBrowser(browser, debuggerAddress);
                     t.setAutoWait(waits);
                 });
-                return note + "Connected to " + tools.getBrowserName() + " at " + tools.getDebuggerAddress() + sessionSuffix(name)
+                return note + "Connected to " + browserOf(tools) + " at " + tools.getDebuggerAddress() + sessionSuffix(name)
                         + " (current page: " + tools.getCurrentUrl() + "). closeBrowser will disconnect and leave it running."
                         + AutoWaitMessages.sessionOpened(tools)
                         + networkLogs.onSessionOpened(name, tools);
@@ -206,7 +206,7 @@ public class BrowserTools {
                         t.setAutoWait(waits);
                     });
                     return note + "A browser was already listening on " + address + "; connected to "
-                            + tools.getBrowserName() + " there" + sessionSuffix(name)
+                            + browserOf(tools) + " there" + sessionSuffix(name)
                             + " (current page: " + tools.getCurrentUrl() + ")." + AutoWaitMessages.sessionOpened(tools)
                         + networkLogs.onDebugBrowserOpened(name, tools);
                 }
@@ -214,7 +214,7 @@ public class BrowserTools {
                     t.launchDebugBrowser(browser, debugPort, userDataDir);
                     t.setAutoWait(waits);
                 });
-                return note + "Launched " + tools.getBrowserName() + " with remote debugging on " + address
+                return note + "Launched " + browserOf(tools) + " with remote debugging on " + address
                         + sessionSuffix(name) + ". Test code can attach with debuggerAddress " + address
                         + ". closeBrowser will disconnect and leave it running." + AutoWaitMessages.sessionOpened(tools)
                         + networkLogs.onDebugBrowserOpened(name, tools);
@@ -224,6 +224,12 @@ public class BrowserTools {
                 return note + "Failed to launch the debug browser: " + ErrorMessages.of(e);
             }
         }
+    }
+
+    /** The browser's name and, when the driver reports it, its version: {@code "chrome 143.0.7499.41"}. */
+    private static String browserOf(Tools tools) {
+        String version = tools.getBrowserVersion();
+        return version == null ? tools.getBrowserName() : tools.getBrowserName() + " " + version;
     }
 
     @McpTool(description = "List the open browser sessions - name, browser, whether it was launched or attached over "

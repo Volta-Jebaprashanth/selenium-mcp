@@ -290,7 +290,7 @@ Errors come back as the driver's one-line message (e.g. `Script error: javascrip
 
 | Tool | Description |
 | --- | --- |
-| `openBrowser` | Opens a browser window (`chrome`, `firefox`, or `edge`; defaults to `chrome`), with optional `headless`, `incognito`, `windowSize` (e.g. `1920x1080`), `userAgent`, and the wait strategy (`implicitWaitSeconds`, `networkIdleMillis`, `animationIdleMillis`; see [Wait strategy for generated tests](#wait-strategy-for-generated-tests)). Reuses an already-open browser, unless a new `session` name is given (see [Running several browsers](#running-several-browsers)). |
+| `openBrowser` | Opens a browser window (`chrome`, `firefox`, or `edge`; defaults to `chrome`), with optional `headless`, `incognito`, `windowSize` (e.g. `1920x1080`), `userAgent`, and the wait strategy (`implicitWaitSeconds`, `networkIdleMillis`, `animationIdleMillis`; see [Wait strategy for generated tests](#wait-strategy-for-generated-tests)). The result gives the browser's version, e.g. `chrome 143.0.7499.41 browser opened.` Reuses an already-open browser, unless a new `session` name is given (see [Running several browsers](#running-several-browsers)). |
 | `connectToBrowser` | Connects to a Chrome/Edge that is already running with remote debugging (`--remote-debugging-port=<port>` plus a separate `--user-data-dir`), via `debuggerAddress` (defaults to `127.0.0.1:9222`). Takes an optional `session` name. |
 | `launchDebugBrowser` | Launches Chrome/Edge with remote debugging on `port` (default `9222`) and connects to it. The browser keeps running after `closeBrowser`, so test code can attach to the same browser with `ChromeOptions.setExperimentalOption("debuggerAddress", "127.0.0.1:9222")`. Useful for letting an agent inspect the live page where a test failed. If something is already listening on the port, connects to it instead. Takes an optional `session` name; without a `port`, a second debug browser gets the next free one (`9223`, ...). |
 | `closeBrowser` | Closes the active browser session and releases the driver, or the one named by `session`, or every session with `all`. A browser connected via `connectToBrowser`/`launchDebugBrowser` is only disconnected and keeps running. |
@@ -505,7 +505,7 @@ Headers are passed as a JSON object string, e.g. `{"Authorization": "Bearer xyz"
 
 | Tool | Description |
 | --- | --- |
-| `getStatus` | Basic server health check. |
+| `getStatus` | Checks that the server is running and returns its version. |
 
 ## Project structure
 

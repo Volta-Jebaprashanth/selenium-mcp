@@ -1,6 +1,8 @@
 package com.voltajeba.selenium.mcp.tools;
 
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.HasCapabilities;
+import org.openqa.selenium.ImmutableCapabilities;
 import org.openqa.selenium.NoAlertPresentException;
 import org.openqa.selenium.NoSuchSessionException;
 import org.openqa.selenium.TimeoutException;
@@ -22,6 +24,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class BrowserSessionsTest {
 
@@ -49,6 +52,25 @@ class BrowserSessionsTest {
 
         assertTrue(refusal.startsWith("A browser is already open (session 'default')"), refusal);
         assertEquals(1, sessions.all().size());
+    }
+
+    @Test
+    void openingABrowserReportsItsVersion() {
+        WebDriver versioned = mock(WebDriver.class, withSettings().extraInterfaces(HasCapabilities.class));
+        when(((HasCapabilities) versioned).getCapabilities())
+                .thenReturn(new ImmutableCapabilities("browserVersion", "143.0.7499.41"));
+        when(versioned.getCurrentUrl()).thenReturn("https://one.example/");
+        when(factory.create(any(), any())).thenReturn(versioned);
+        when(factory.attach("edge", "127.0.0.1:9222"))
+                .thenReturn(new AttachedDriver(versioned, mock(DriverService.class), "127.0.0.1:9222"));
+        when(factory.launchDebuggable("chrome", 9333, null))
+                .thenReturn(new AttachedDriver(versioned, mock(DriverService.class), "127.0.0.1:9333"));
+
+        assertEquals("chrome 143.0.7499.41 browser opened.", open(null, null));
+        String connected = browserTools.connectToBrowser("edge", "127.0.0.1:9222", null, null, null, "attached");
+        assertTrue(connected.startsWith("Connected to edge 143.0.7499.41 at 127.0.0.1:9222"), connected);
+        String launched = browserTools.launchDebugBrowser("chrome", 9333, null, null, null, null, "debug");
+        assertTrue(launched.startsWith("Launched chrome 143.0.7499.41 with remote debugging"), launched);
     }
 
     @Test

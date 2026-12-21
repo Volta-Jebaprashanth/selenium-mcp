@@ -56,7 +56,8 @@ class ChromeSessionsIntegrationTest {
         browser.navigate(baseUrl);
         cookies.addCookie("who", "first", null, null);
 
-        assertEquals("chrome browser opened as session 'second'.", openHeadless("second"));
+        String second = openHeadless("second");
+        assertTrue(second.matches("chrome [\\d.]+ browser opened as session 'second'\\."), second);
         browser.navigate(baseUrl);
         assertEquals("No cookie named who found.", cookies.getCookie("who"));
 
@@ -78,7 +79,7 @@ class ChromeSessionsIntegrationTest {
 
         String reopened = openHeadless(null);
         assertTrue(reopened.startsWith("Session 'default' was removed: the browser is no longer reachable"), reopened);
-        assertTrue(reopened.endsWith("chrome browser opened."), reopened);
+        assertTrue(reopened.matches("(?s).*chrome [\\d.]+ browser opened\\."), reopened);
         assertTrue(sessions.active().isBrowserAlive());
         assertEquals("Navigated to " + baseUrl + "\n[java] driver.get(\"" + baseUrl + "\");", browser.navigate(baseUrl));
     }

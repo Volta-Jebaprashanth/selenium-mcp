@@ -1,5 +1,6 @@
 package com.voltajeba.selenium.mcp.webdriver;
 
+import org.openqa.selenium.HasCapabilities;
 import org.openqa.selenium.NoSuchSessionException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
@@ -154,6 +155,18 @@ public class BrowserSession {
      */
     public String getBrowserName() {
         return browserName;
+    }
+
+    /**
+     * @return the version the browser reported when the driver connected (e.g. {@code "143.0.7499.41"}),
+     * or {@code null} if no browser is open or the driver doesn't say
+     */
+    public String getBrowserVersion() {
+        if (!(driver instanceof HasCapabilities withCapabilities)) {
+            return null;
+        }
+        String version = withCapabilities.getCapabilities().getBrowserVersion();
+        return version == null || version.isBlank() ? null : version;
     }
 
     /**

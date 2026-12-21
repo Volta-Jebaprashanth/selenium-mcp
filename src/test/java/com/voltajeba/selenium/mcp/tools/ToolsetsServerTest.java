@@ -63,6 +63,16 @@ class ToolsetsServerTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void statusReportsTheVersionSentToClientsOnConnect() {
+        Map<String, Object> serverInfo = (Map<String, Object>) all.initializeResult().get("serverInfo");
+        String version = (String) serverInfo.get("version");
+        assertFalse(version.contains("@"), "not filtered by the build: " + version);
+        assertEquals("Server is running. selenium-mcp version: " + version,
+                McpTestServer.text(all.requestMap("tools/call", Map.of("name", "getStatus", "arguments", Map.of()))));
+    }
+
+    @Test
     void coreListsItsToolsAndTheGateway() {
         List<String> names = names(core.listTools());
         assertEquals(26, names.size());
